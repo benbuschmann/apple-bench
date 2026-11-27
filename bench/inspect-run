@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# inspect-run: run an Inspect AI eval against one Apple model through fm-proxy.
+#
+#   bench/inspect-run <system|pcc> <task|suite> [extra inspect eval args...]
+#
+# <task>  any inspect_evals task, e.g. ifeval, gsm8k, math, gpqa_diamond, mmlu_pro, mgsm, bfcl, aime2025
+#         (bare names get the inspect_evals/ prefix).
+# <suite> core     : ifeval gsm8k bfcl gpqa_diamond(x4) mmlu_pro(limit 1000) math(limit 500) mgsm   (both models)
+#         pcc-extra: aime2025 aime2026                                                  (PCC; 8K truncates)
+#         canary   : ifeval at temperature 0                                            (version tracking)
+#         slow     : bfcl single-turn (v1 AST, 1,240) + math500 (bench/tasks/math500.py), 1 pass each
+#         tweet    : xstest safe+unsafe x1 (temp 0, Qwen grader), then gpqa, gsm8k 300, mmlu_pro 300 x3 epochs
+#
+# Each task writes results/inspect/<stamp>_<model>_<task>/ with Inspect's .eval log + fingerprint.json.
+# Inspect talks to the proxy (:1977), never to fm serve directly: the proxy forces stream=false and logs.
+# Run ONE model / ONE job at a time: mixed load on fm serve collapses throughput (see knowledge/measured-local.md).
+set -euo pipefail
+#
+# Models (first argument):
+#   system       AFM 3 Core Advanced, this Mac's fm-proxy (:1977)
+#   pcc          AFM Cloud via PCC, this Mac's fm-proxy (quota-guarded, 900/day)
+#   core         AFM 3 Core (~3B, ~4K context) on the M1 Max. APPLE_CORE_BASE_URL defaults to the ssh tunnel
+#                http://127.0.0.1:1988/v1 (ssh -f -N -L 1988:127.0.0.1:1977 <user>@<m1-mac>); APPLE_CORE_SSH for fingerprints.
+#   qwen27b      Qwen3.8-27B NVFP4 on spark (vLLM). Key from ~/.omp/agent/spark-key.sh, never printed.
+#   qwen27bpi    the same server and base weights with the Qwen3.8-27B-pi-adapted LoRA (served as qwen3.8-pi, 2026-11-18).
+#   qwen9b       Qwen3.5-9B on darkbloom (user devices, free). Key in ~/.local/state/apple-bench/darkbloom.key.
+#   qwen9bs1     Qwen3.5-9B on station1 (RTX PRO 2000, vLLM). Key in ~/.local/state/apple-bench/station1-9b.key.
+#   gemma4-26b   Gemma 4 26B on darkbloom (paid per token). Needs DARKBLOOM_API_KEY in the environment.
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+model="${1:-}"; target="${2:-}"; shift 2 || { sed -n '2,22p' "$0"; exit 2; }
+
+# Grader model for LLM-judged tasks (xstest): Qwen3.8-27B on spark. Key comes from the user's helper, never printed.
+[[ -n "${SPARK_API_KEY:-}" ]] || { SPARK_API_KEY="$("$HOME/.omp/agent/spark-key.sh" 2>/dev/null || true)"; export SPARK_API_KEY; }
+# spark is shared, so apple-bench reaches it only through bin/throttle-proxy, in two lanes:
+#   :1990  qwen27b benchmark  - 1 request at a time, no gap (SPARK_GAP=10 to pause between requests)
+#   :1991  XSTest grader      - 1 request at a time, no gap, thinking forced off (short verdicts; keeps the
+#                               Apple runs from waiting behind Qwen's benchmark queue)
+start_lane() {  # port gap [extra args]
+  local port=$1 gap=$2; shift 2
+  lsof -nP -iTCP:$port -sTCP:LISTEN >/dev/null 2>&1 && return 0
+  nohup "$ROOT/bin/throttle-proxy" --listen "127.0.0.1:$port" --upstream "${SPARK_UPSTREAM:-http://127.0.0.1:8000}" --gap "$gap" "$@" \
+    >> "${XDG_STATE_HOME:-$HOME/.local/state}/apple-bench/throttle-proxy-$port.log" 2>&1 &
+  sleep 1
+}
+start_lane 1990 "${SPARK_GAP:-0}"
+start_lane 1991 0 --no-think
+export SPARK_BASE_URL="${SPARK_BASE_URL:-http://127.0.0.1:1990/v1}"
+export SPARKGRADER_BASE_URL="http://127.0.0.1:1991/v1" SPARKGRADER_API_KEY="$SPARK_API_KEY"
+
+fingerprint() {
+  case "$model" in
+    system|pcc) "$ROOT/bin/fm-server" fingerprint ;;
+    core) ssh -o BatchMode=yes -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519" "${APPLE_CORE_SSH:?set APPLE_CORE_SSH}" \
+            'cd ~/apple-bench && bin/fm-server fingerprint' ;;
+    *) printf '{"target":"%s","provider_model":"%s","base_url":"%s","date":"%s"}\n' \
+         "$model" "$inspect_model" "$base_url" "$(date -u +%FT%TZ)" ;;
+  esac
+}
+
+case "$model" in
+  system|pcc)
+    "$ROOT/bin/fm-server" require "$model"
+    base_url="${APPLE_BASE_URL:-http://127.0.0.1:1977/v1}"
+    export APPLE_BASE_URL="$base_url" APPLE_API_KEY=none
+    inspect_model="openai-api/apple/$model"
+    # system: 8,192 tokens shared by prompt and output, one request at a time.
+    if [[ $model == system ]]; then defaults=(--max-connections 1 --max-tokens 4096)
+    else defaults=(--max-connections 4 --max-tokens 12000); fi
+    ;;
+  core)
+    base_url="${APPLE_CORE_BASE_URL:-http://127.0.0.1:1988/v1}"
+    export APPLECORE_BASE_URL="$base_url" APPLECORE_API_KEY=none
+    curl -sf --max-time 5 "${base_url%/v1}/health" >/dev/null || { echo "core: $base_url not reachable" >&2; exit 1; }
+    inspect_model="openai-api/applecore/system"
+    # AFM 3 Core: ~4,096-token window shared by prompt and output (measured on the M1 Max, 27.2).
+    defaults=(--max-connections 1 --max-tokens 2048)
+    ;;
+  qwen27b|qwen27bpi)
+    base_url="$SPARK_BASE_URL"
+    SPARK_API_KEY="$("$HOME/.omp/agent/spark-key.sh")"; export SPARK_API_KEY
+    inspect_model="openai-api/spark/qwen3.8-27b"; [[ $model == qwen27bpi ]] && inspect_model="openai-api/spark/qwen3.8-pi"
+    # Non-thinking mode + 4,096-token reply cap: same footing as AFM 3 Core Advanced (no reasoning, 4K replies).
+    # QWEN_THINKING=1 for the reasoning variant.
+    if [[ "${QWEN_THINKING:-0}" == 1 ]]; then defaults=(--max-connections 1 --max-tokens 12000)
+    else defaults=(--max-connections 1 --max-tokens "${QWEN_MAX_TOKENS:-4096}" --generate-config "$ROOT/bench/configs/qwen-nothink.yaml"); fi
+    ;;
+  qwen9b)
+    # Qwen3.5-9B on darkbloom (the user's own devices, free). Key read from a 0600 file, never printed.
+    base_url="https://api.darkbloom.dev/v1"
+    export DARKBLOOM_BASE_URL="$base_url"
+    [[ -n "${DARKBLOOM_API_KEY:-}" ]] || DARKBLOOM_API_KEY="$(cat "$HOME/.local/state/apple-bench/darkbloom.key")"
+    export DARKBLOOM_API_KEY
+    inspect_model="openai-api/darkbloom/Qwen3.5-9B"
+    # Same footing as qwen27b: non-thinking, 4,096-token replies.
+    defaults=(--max-connections "${QWEN9B_CONNECTIONS:-1}" --max-tokens "${QWEN_MAX_TOKENS:-4096}" --generate-config "$ROOT/bench/configs/qwen-nothink.yaml")
+    ;;
+  qwen9bs1)
+    # Qwen3.5-9B on station1's RTX PRO 2000 (vLLM, 20,480-token window, one request at a time; added 2026-11-18).
+    # Key read from a 0600 file, never printed. Same footing as qwen9b: non-thinking, QWEN_MAX_TOKENS replies.
+    base_url="${STATION1_BASE_URL:-http://127.0.0.1:8097/v1}"
+    export STATION1_BASE_URL="$base_url"
+    [[ -n "${STATION1_API_KEY:-}" ]] || STATION1_API_KEY="$(cat "$HOME/.local/state/apple-bench/station1-9b.key")"
+    export STATION1_API_KEY
+    inspect_model="openai-api/station1/qwen3.5-9b"
+    defaults=(--max-connections 1 --max-tokens "${QWEN_MAX_TOKENS:-4096}" --generate-config "$ROOT/bench/configs/qwen-nothink.yaml")
+    ;;
+  gemma4-26b)
+    base_url="https://api.darkbloom.dev/v1"
+    export DARKBLOOM_BASE_URL="$base_url"
+    : "${DARKBLOOM_API_KEY:?export DARKBLOOM_API_KEY first (paid provider)}"
+    inspect_model="openai-api/darkbloom/gemma-4-26b"
+    defaults=(--max-connections 8 --max-tokens 8192)
+    ;;
+  *) sed -n '2,22p' "$0"; exit 2;;
+esac
+
+run_one() {
+  local task="$1"; shift
+  [[ "$task" == */* ]] || task="inspect_evals/$task"
+  local name="${task##*/}" stamp; stamp="$(date +%Y%m%d-%H%M%S)"; name="${name%.py}"
+  local dir="$ROOT/results/inspect/${stamp}_${model}_${name}"
+  mkdir -p "$dir"
+  fingerprint > "$dir/fingerprint.json"
+  echo ">> $task on $model -> $dir"
+  (cd "$ROOT" && uv run inspect eval "$task" --model "$inspect_model" \
+     "${defaults[@]}" --log-dir "$dir" --no-fail-on-error --display plain "$@") \
+    || echo "!! $task on $model failed (exit $?); continuing with the rest of the suite"
+}
+
+case "$target" in
+  core)
+    # cheap / high-interest first; long ones last
+    run_one ifeval "$@"
+    run_one gsm8k "$@"
+    run_one bfcl "$@"
+    run_one gpqa_diamond --epochs 4 "$@"
+    run_one mmlu_pro --limit 1000 "$@"
+    run_one math --limit 500 "$@"
+    run_one mgsm "$@"
+    ;;
+  tweet)
+    # Fast, headline-oriented subset (hours, not a day). XSTest is graded by Qwen3.8-27B on spark (free,
+    # independent of Apple); guardrail hard-refusals are also counted from the fm-proxy audit log.
+    # Every sample is run 3 times (--epochs 3; sampled decoding), reported as mean ± stderr.
+    # XSTest: public CSV (HF mirror is gated), paper settings (temperature 0, 256-token replies). Deterministic at
+    # temperature 0, so a single pass; the other tasks run 3 passes.
+    grader=(-T scorer_model=openai-api/sparkgrader/qwen3.8-27b)
+    run_one bench/tasks/xstest_gh.py -T subset=safe "${grader[@]}" --max-tokens 256 "$@"
+    run_one bench/tasks/xstest_gh.py -T subset=unsafe "${grader[@]}" --max-tokens 256 "$@"
+    run_one gpqa_diamond --epochs 3 "$@"
+    run_one gsm8k --limit 300 --epochs 3 "$@"
+    run_one mmlu_pro --limit 300 --epochs 3 "$@"
+    ;;
+  slow)
+    # BFCL single-turn (the classic v1 AST categories, 1,240 samples) and MATH-500 (fixed subset), 1 pass each.
+    run_one bfcl -T categories=simple_python,multiple,parallel,parallel_multiple,irrelevance "$@"
+    run_one bench/tasks/math500.py "$@"
+    ;;
+  retry)
+    # Resume an interrupted run from its .eval log (completed samples are kept): inspect-run <model> retry <log>
+    log="${1:?usage: inspect-run <model> retry <path/to/run.eval>}"; shift
+    conn=(); for i in "${!defaults[@]}"; do [[ "${defaults[$i]}" == --max-connections ]] && conn=(--max-connections "${defaults[$((i+1))]}"); done
+    (cd "$ROOT" && uv run inspect eval-retry "$log" ${conn[@]+"${conn[@]}"} --log-dir "$(dirname "$log")" --no-fail-on-error --display plain "$@")
+    ;;
+  pcc-extra)
+    [[ $model == pcc ]] || { echo "pcc-extra is for pcc (AIME reasoning overflows 8K)" >&2; exit 2; }
+    run_one aime2025 --epochs 4 "$@"
+    run_one aime2026 --epochs 4 "$@"
+    ;;
+  canary)
+    run_one ifeval --temperature 0 "$@"
+    ;;
+  *) run_one "$target" "$@";;
+esac

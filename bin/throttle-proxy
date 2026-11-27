@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""throttle-proxy: serialize requests to a shared OpenAI-compatible server and pause between them.
+
+Used for spark (Qwen3.8-27B), which other people/tasks also use: every request from apple-bench (the
+qwen27b eval AND the XSTest grader calls) goes through here, one at a time, with --gap seconds of idle time
+after each response. Headers (incl. Authorization) are passed through; nothing is logged except timings.
+
+    bin/throttle-proxy --listen 127.0.0.1:1990 --upstream http://127.0.0.1:8000 --gap 10
+"""
+import argparse, json, random, sys, threading, time, urllib.error, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--listen", default="127.0.0.1:1990")
+ap.add_argument("--upstream", default="http://127.0.0.1:8000")
+ap.add_argument("--gap", type=float, default=10.0, help="seconds of idle time after each response")
+ap.add_argument("--gap-max", type=float, default=None,
+                help="if set, each gap is uniform-random in [--gap, --gap-max] seconds")
+ap.add_argument("--timeout", type=float, default=1800, help="seconds to wait for the upstream reply")
+ap.add_argument("--no-think", action="store_true", help="inject chat_template_kwargs.enable_thinking=false (Qwen)")
+args = ap.parse_args()
+LOCK = threading.Lock()
+PASS = ("Authorization", "Content-Type", "Accept")
+
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def _go(self, method):
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0))) if method == "POST" else None
+        if body and args.no_think:
+            try:
+                j = json.loads(body)
+                j.setdefault("chat_template_kwargs", {})["enable_thinking"] = False
+                body = json.dumps(j).encode()
+            except Exception:
+                pass
+        hdrs = {k: self.headers[k] for k in PASS if self.headers.get(k)}
+        with LOCK:  # one request at a time, then the gap
+            t0 = time.time()
+            req = urllib.request.Request(args.upstream + self.path, data=body, method=method, headers=hdrs)
+            try:
+                resp = urllib.request.urlopen(req, timeout=args.timeout)
+                data, code, ctype = resp.read(), resp.status, resp.headers.get("Content-Type", "application/json")
+            except urllib.error.HTTPError as e:
+                data, code, ctype = e.read(), e.code, e.headers.get("Content-Type", "application/json")
+            except Exception as e:  # timeout / reset: answer 504 instead of dropping the client connection
+                data, code, ctype = json.dumps({"error": {"message": f"throttle-proxy upstream error: {e!r}",
+                                                          "code": "upstream_timeout"}}).encode(), 504, "application/json"
+            print(f"{time.strftime('%H:%M:%S')} {method} {self.path} {code} {time.time() - t0:.1f}s", file=sys.stderr, flush=True)
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            self.wfile.flush()
+            if method == "POST":
+                g = random.uniform(args.gap, args.gap_max) if args.gap_max else args.gap
+                print(f"{time.strftime('%H:%M:%S')} gap {g:.0f}s", file=sys.stderr, flush=True)
+                time.sleep(g)  # still holding the lock: the next request waits out the gap
+
+    def do_GET(self):
+        self._go("GET")
+
+    def do_POST(self):
+        self._go("POST")
+
+
+host, port = args.listen.rsplit(":", 1)
+print(f"throttle-proxy {args.listen} -> {args.upstream} gap={args.gap}{'-' + str(args.gap_max) if args.gap_max else ''}s, 1 request at a time", file=sys.stderr, flush=True)
+ThreadingHTTPServer((host, int(port)), H).serve_forever()

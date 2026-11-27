@@ -1,0 +1,4 @@
+# Qwen3.8 non-thinking mode, to match Apple's on-device models (which don't reason). Passed to vLLM's chat template.
+extra_body:
+  chat_template_kwargs:
+    enable_thinking: false

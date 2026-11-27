@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""shortcut-bridge: an OpenAI-style /v1/chat/completions server that answers by running a Shortcuts "Use Model" shortcut.
+
+Cloud Pro is only reachable through Shortcuts ("Use Cloud Pro model", prompt = Shortcut Input, then Stop and output
+Response). This bridge lets the existing Inspect -> pcc-batcher -> throttle lane pipeline drive it unchanged.
+Stdlib only (Python 3.9+). Run it on the Mac whose OS you are measuring (shortcuts run executes locally).
+
+  bin/shortcut-bridge --listen 127.0.0.1:1980 --shortcut "27.3 pcc cloud pro" --log results/.../bridge.jsonl
+
+- The prompt sent to the shortcut is all message contents joined with blank lines (system first).
+- A daily-limit refusal ("reached the daily limit") returns HTTP 429 insufficient_quota, so existing stop rules work.
+- Other failures return 500 with the Shortcuts error text. One request at a time (Shortcuts runs serially anyway).
+- Every request is logged (time, latency, prompt size, reply size, exit code, error); token counts and model assets
+  come from the system log (FoundationModels Instrument RSP), recorded separately by pcc-syslog-recorder.
+"""
+import argparse, json, os, re, socket, subprocess, tempfile, threading, time, uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--listen", default="127.0.0.1:1980")
+ap.add_argument("--shortcut", required=True)
+ap.add_argument("--log", default=None)
+ap.add_argument("--timeout", type=float, default=900)
+ap.add_argument("--runner", choices=["osascript", "cli"], default="osascript",
+                help="osascript = Shortcuts Events via AppleScript (no failure notifications); cli = `shortcuts run`")
+args = ap.parse_args()
+LOCK = threading.Lock()
+
+
+def sh(*a):
+    try:
+        return subprocess.run(a, capture_output=True, text=True, timeout=10).stdout.strip()
+    except Exception:
+        return ""
+
+
+ORIGIN = {"host": sh("scutil", "--get", "LocalHostName") or socket.gethostname(), "os_build": sh("sw_vers", "-buildVersion"),
+          "os_version": sh("sw_vers", "-productVersion"), "shortcut": args.shortcut}
+LIMIT = re.compile(r"(?i)daily limit|reached the .*limit")
+# Apple's content refusal ("The model cannot provide a response for this request. Please revise the request...").
+# 2026-11-20: was a 500, so probatcher re-sent the same question forever and pro-queue read the fast 500s as the daily
+# limit (Pro 27.2.1 stuck ~25 h on one MMLU-Pro question). Now an empty content_filter completion, the same shape
+# fm-proxy gives for PCC guardrails: probatcher bisects the batch and the refused question scores as a wrong answer.
+REFUSE = re.compile(r"(?i)cannot provide a response")
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(p.get("text", "") for p in content if isinstance(p, dict))
+    return str(content or "")
+
+
+OSA = """on run argv
+set t to read (POSIX file (item 1 of argv)) as «class utf8»
+with timeout of ((item 3 of argv) as integer) seconds
+  tell application "Shortcuts Events" to set r to run shortcut (item 2 of argv) with input t
+end timeout
+if class of r is list then
+  set AppleScript's text item delimiters to linefeed
+  set r to r as text
+end if
+return r
+end run"""
+
+
+def run_shortcut(prompt):
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
+        f.write(prompt)
+    out = f.name[:-4] + "-answer.txt"
+    t0 = time.time()
+    try:
+        if args.runner == "cli":
+            cp = subprocess.run(["shortcuts", "run", args.shortcut, "-i", f.name, "-o", out], capture_output=True, text=True,
+                                timeout=args.timeout)
+            code, err = cp.returncode, (cp.stderr or cp.stdout).strip()
+        else:  # Shortcuts Events: errors come back to us instead of as a macOS notification (2026-11-20)
+            cp = subprocess.run(["osascript", "-e", OSA, f.name, args.shortcut, str(int(args.timeout))], capture_output=True,
+                                text=True, timeout=args.timeout + 30)
+            code, err = cp.returncode, cp.stderr.strip()
+            if code == 0:
+                with open(out, "w") as g:
+                    g.write(cp.stdout[:-1] if cp.stdout.endswith("\n") else cp.stdout)
+            else:  # "...execution error: Shortcuts Events got an error: <Apple's message> (-1753)"
+                m = re.search(r"got an error: (.*?)(?: \(-?\d+\))?$", err, re.S)
+                err = "Error: " + m.group(1) if m else err
+    except subprocess.TimeoutExpired:
+        code, err = -1, f"timeout after {args.timeout:.0f}s"
+    lat = time.time() - t0
+    reply = open(out).read() if os.path.exists(out) else ""
+    for p in (f.name, out):
+        try:
+            os.unlink(p)
+        except OSError:
+            pass
+    return code, err, reply, lat
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, obj):
+        raw = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        if self.path.rstrip("/") in ("/health", "/v1/health"):
+            return self._send(200, {"status": "shortcut-bridge running", **ORIGIN})
+        if self.path.rstrip("/") == "/v1/models":
+            return self._send(200, {"object": "list", "data": [{"id": "shortcut", "object": "model"}]})
+        self._send(404, {"error": {"message": "not found"}})
+
+    def do_POST(self):
+        if not self.path.rstrip("/").endswith("/chat/completions"):
+            return self._send(404, {"error": {"message": "not found"}})
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        msgs = body.get("messages", [])
+        prompt = "\n\n".join(text_of(m.get("content")) for m in msgs if m.get("role") in ("system", "user", "assistant"))
+        with LOCK:
+            code, err, reply, lat = run_shortcut(prompt)
+        rec = {"ts": time.time(), "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "latency_s": round(lat, 3), "exit": code,
+               "error": err[:500], "prompt_chars": len(prompt), "reply_chars": len(reply), "reply": reply, **ORIGIN}
+        if args.log:
+            with open(args.log, "a") as f:
+                f.write(json.dumps(rec) + "\n")
+        if code == 0 and reply.strip():
+            est_in, est_out = len(prompt) // 4, len(reply) // 4
+            return self._send(200, {"id": "chatcmpl-" + uuid.uuid4().hex, "object": "chat.completion", "created": int(time.time()),
+                                    "model": body.get("model", "shortcut"),
+                                    "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": reply}}],
+                                    "usage": {"prompt_tokens": est_in, "completion_tokens": est_out, "total_tokens": est_in + est_out}})
+        if REFUSE.search(err):
+            return self._send(200, {"id": "chatcmpl-" + uuid.uuid4().hex, "object": "chat.completion", "created": int(time.time()),
+                                    "model": body.get("model", "shortcut"),
+                                    "choices": [{"index": 0, "finish_reason": "content_filter", "message": {"role": "assistant", "content": ""}}],
+                                    "usage": {"prompt_tokens": len(prompt) // 4, "completion_tokens": 0, "total_tokens": len(prompt) // 4},
+                                    "refusal": err[:300]})
+        if LIMIT.search(err):
+            return self._send(429, {"error": {"type": "insufficient_quota", "code": "429", "message": err[:300]}})
+        self._send(500, {"error": {"type": "server_error", "code": "500", "message": err[:300] or "empty reply"}})
+
+
+host, port = args.listen.rsplit(":", 1)
+print(f"shortcut-bridge {args.listen} -> shortcuts run {args.shortcut!r} {ORIGIN}", flush=True)
+ThreadingHTTPServer((host, int(port)), H).serve_forever()

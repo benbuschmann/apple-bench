@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# setup: install the apple-system / apple-pcc omp profiles from ./omp/profiles into ~/.omp/profiles.
+# Repo files are the source of truth; re-run after editing them. Existing files are backed up once.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+for p in "$ROOT"/omp/profiles/*/; do
+  name="$(basename "$p")"; dest="$HOME/.omp/profiles/$name/agent"
+  mkdir -p "$dest"
+  for f in models.yml config.yml; do
+    if [[ -f "$dest/$f" ]] && ! cmp -s "$p/$f" "$dest/$f"; then cp "$dest/$f" "$dest/$f.bak-$(date +%Y%m%d%H%M%S)"; fi
+    cp "$p/$f" "$dest/$f"
+  done
+  echo "installed profile $name -> $dest"
+done
+chmod +x "$ROOT"/bin/*

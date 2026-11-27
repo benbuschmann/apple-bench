@@ -1,0 +1,27 @@
+# Python / venv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# macOS / editor
+.DS_Store
+.claude/
+*.bak
+
+# Local logs, sessions, and raw 1.4 GB eval blobs
+logs/
+sessions/
+results/*
+!results/summary.json
+!results/pcc-mmlu_pro-ids.txt
+!results/pcc-mmlu_pro-check-ids.txt
+!results/bigcodebench-hard-ids.txt
+!results/terminal-bench/
+results/terminal-bench/*
+!results/terminal-bench/pro-subset.txt
+
+# Internal working drafts & session handoff notes
+HANDOFF.md
+PCC-27.3-PLAN.md
+linkedin-draft.html

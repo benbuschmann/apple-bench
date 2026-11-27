@@ -1,0 +1,46 @@
+# apple-bench: the ONLY model this profile can see (exposed twice, see below). Source of truth lives in
+# ~/projects/apple-bench/omp/profiles/apple-system/ and bin/setup copies it into ~/.omp/profiles/apple-system/agent/.
+# Backend: bin/fm-proxy (:1977) -> `fm serve` (:1976). The proxy fixes fm's stream default and tool-schema quirks
+# and writes an audit log.
+# Context window measured 2026-11-09 on macOS 27.2 (26B123): system ok at 7,106 prompt tokens, fails ~9.4K;
+# pcc ok at 31,073, fails ~33K. Exceeding it returns HTTP 500 "transcript exceeded the model's context size".
+#
+# Two providers, same model:
+#   apple/system       sends X-Apple-Bench-Slim: 1 -> fm-proxy swaps omp's long tool descriptions for the short ones
+#                  in omp/slim-tools.json (default for bin/omp-apple).
+#   apple-full/system  no header -> omp's tool descriptions untouched (OMP_APPLE_MODE=full).
+providers:
+  apple:
+    baseUrl: http://127.0.0.1:1977/v1
+    apiKey: none
+    api: openai-completions
+    headers:
+      X-Apple-Bench-Slim: "1"
+    compat:
+      streamIdleTimeoutMs: 600000
+    models:
+      - id: system
+        name: AFM 3 Core Advanced (on-device, fm serve)
+        reasoning: false
+        input: [text]
+        contextWindow: 8192
+        maxTokens: 2048
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+        compat:
+          maxTokensField: max_tokens
+  apple-full:
+    baseUrl: http://127.0.0.1:1977/v1
+    apiKey: none
+    api: openai-completions
+    compat:
+      streamIdleTimeoutMs: 600000
+    models:
+      - id: system
+        name: AFM 3 Core Advanced (on-device, fm serve)
+        reasoning: false
+        input: [text]
+        contextWindow: 8192
+        maxTokens: 2048
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+        compat:
+          maxTokensField: max_tokens

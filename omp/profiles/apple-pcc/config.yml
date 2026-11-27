@@ -1,0 +1,17 @@
+# apple-bench profile: every role is pinned to apple/pcc so no other model can enter a session.
+setupVersion: 2
+modelRoles:
+  default: apple/pcc
+  smol: apple/pcc
+  slow: apple/pcc
+  plan: apple/pcc
+  advisor: apple/pcc
+mcp:
+  enableProjectConfig: false
+# Compaction (measured 2026-11-09). omp's default method order is remote, snapcompact, handoff, shake, soft.
+# remote/snapcompact are unavailable here (no server compaction, no vision), so `handoff` ran first and
+# failed on the 8K model: its own request overflowed, or the model refused ("I cannot generate a handoff
+# document"). `soft` (in-place summary) worked and preserved the facts. `shake` drops old heavy tool output
+# without any model call, so try it first.
+compaction:
+  methodOrder: [shake, soft]

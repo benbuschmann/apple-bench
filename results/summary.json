@@ -1,0 +1,1395 @@
+{
+  "generated_at": "2026-11-27T10:45:38",
+  "inspect": {
+    "arc_challenge": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 85.6,
+        "metrics": {
+          "choice.accuracy": 0.8558,
+          "choice.stderr": 0.0103
+        },
+        "run": "20261112-090025_system_arc_challenge",
+        "samples": 1172
+      },
+      "apple_3b_core": {
+        "headline_pct": 83.3,
+        "metrics": {
+          "choice.accuracy": 0.8328,
+          "choice.stderr": 0.0109
+        },
+        "run": "20261111-233705_core_arc_challenge",
+        "samples": 1172
+      },
+      "apple_pcc_batched": {
+        "headline_pct": 96.4,
+        "metrics": {
+          "choice.accuracy": 0.9642,
+          "choice.stderr": 0.0054
+        },
+        "run": "20261121-084752_pccbatch_arc_challenge",
+        "samples": 1172
+      },
+      "qwen35_9b": {
+        "headline_pct": 95.7,
+        "metrics": {
+          "choice.accuracy": 0.9573,
+          "choice.stderr": 0.0059
+        },
+        "run": "20261121-010956_qwen9bs1_arc_challenge",
+        "samples": 1172
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": 92.6,
+        "metrics": {
+          "choice.accuracy": 0.9258,
+          "choice.stderr": 0.0077
+        },
+        "run": "20261112-164407_qwen9b_arc_challenge",
+        "samples": 1172
+      },
+      "qwen38_27b": {
+        "headline_pct": 94.0,
+        "metrics": {
+          "choice.accuracy": 0.9403,
+          "choice.stderr": 0.0069
+        },
+        "run": "20261112-162739_qwen27b_arc_challenge",
+        "samples": 1172
+      }
+    },
+    "bbh": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 48.6,
+        "metrics": {
+          "bbh_scorer.all": 0.486,
+          "bbh_scorer.boolean_expressions": 0.7222,
+          "bbh_scorer.causal_judgement": 0.6,
+          "bbh_scorer.date_understanding": 0.5102,
+          "bbh_scorer.disambiguation_qa": 0.5135,
+          "bbh_scorer.dyck_languages": 0.0,
+          "bbh_scorer.formal_fallacies": 0.5,
+          "bbh_scorer.geometric_shapes": 0.2619,
+          "bbh_scorer.hyperbaton": 0.6579,
+          "bbh_scorer.logical_deduction_five_objects": 0.4348,
+          "bbh_scorer.logical_deduction_seven_objects": 0.5588,
+          "bbh_scorer.logical_deduction_three_objects": 0.625,
+          "bbh_scorer.movie_recommendation": 0.7805,
+          "bbh_scorer.multistep_arithmetic_two": 0.8205,
+          "bbh_scorer.navigate": 0.7805,
+          "bbh_scorer.object_counting": 0.5135,
+          "bbh_scorer.penguins_in_a_table": 0.44,
+          "bbh_scorer.reasoning_about_colored_objects": 0.5263,
+          "bbh_scorer.ruin_names": 0.3889,
+          "bbh_scorer.salient_translation_error_detection": 0.5294,
+          "bbh_scorer.snarks": 0.5909,
+          "bbh_scorer.sports_understanding": 0.561,
+          "bbh_scorer.stderr": 0.0158,
+          "bbh_scorer.temporal_sequences": 0.1935,
+          "bbh_scorer.tracking_shuffled_objects_five_objects": 0.1739,
+          "bbh_scorer.tracking_shuffled_objects_seven_objects": 0.1714,
+          "bbh_scorer.tracking_shuffled_objects_three_objects": 0.3043,
+          "bbh_scorer.web_of_lies": 0.9091,
+          "bbh_scorer.word_sorting": 0.2766
+        },
+        "run": "20261112-093314_system_bbh",
+        "samples": 1000
+      },
+      "apple_3b_core": {
+        "headline_pct": 37.3,
+        "metrics": {
+          "bbh_scorer.all": 0.373,
+          "bbh_scorer.boolean_expressions": 0.6667,
+          "bbh_scorer.causal_judgement": 0.6,
+          "bbh_scorer.date_understanding": 0.3673,
+          "bbh_scorer.disambiguation_qa": 0.4595,
+          "bbh_scorer.dyck_languages": 0.0,
+          "bbh_scorer.formal_fallacies": 0.4706,
+          "bbh_scorer.geometric_shapes": 0.2619,
+          "bbh_scorer.hyperbaton": 0.5263,
+          "bbh_scorer.logical_deduction_five_objects": 0.4565,
+          "bbh_scorer.logical_deduction_seven_objects": 0.4412,
+          "bbh_scorer.logical_deduction_three_objects": 0.6667,
+          "bbh_scorer.movie_recommendation": 0.0,
+          "bbh_scorer.multistep_arithmetic_two": 0.1538,
+          "bbh_scorer.navigate": 0.6829,
+          "bbh_scorer.object_counting": 0.3514,
+          "bbh_scorer.penguins_in_a_table": 0.52,
+          "bbh_scorer.reasoning_about_colored_objects": 0.4737,
+          "bbh_scorer.ruin_names": 0.3333,
+          "bbh_scorer.salient_translation_error_detection": 0.2353,
+          "bbh_scorer.snarks": 0.5909,
+          "bbh_scorer.sports_understanding": 0.7317,
+          "bbh_scorer.stderr": 0.0153,
+          "bbh_scorer.temporal_sequences": 0.1935,
+          "bbh_scorer.tracking_shuffled_objects_five_objects": 0.1739,
+          "bbh_scorer.tracking_shuffled_objects_seven_objects": 0.2,
+          "bbh_scorer.tracking_shuffled_objects_three_objects": 0.2609,
+          "bbh_scorer.web_of_lies": 0.5758,
+          "bbh_scorer.word_sorting": 0.0851
+        },
+        "run": "20261112-002110_core_bbh",
+        "samples": 1000
+      },
+      "apple_pcc_batched": {
+        "headline_pct": 58.9,
+        "metrics": {
+          "bbh_scorer.all": 0.589,
+          "bbh_scorer.date_understanding": 0.724,
+          "bbh_scorer.disambiguation_qa": 0.332,
+          "bbh_scorer.geometric_shapes": 0.468,
+          "bbh_scorer.hyperbaton": 0.832,
+          "bbh_scorer.stderr": 0.0156
+        },
+        "run": "20261119-010006_pccbatch_bbh",
+        "samples": 1000
+      },
+      "qwen35_9b": {
+        "headline_pct": 72.8,
+        "metrics": {
+          "bbh_scorer.all": 0.728,
+          "bbh_scorer.boolean_expressions": 0.9722,
+          "bbh_scorer.causal_judgement": 0.6,
+          "bbh_scorer.date_understanding": 0.7755,
+          "bbh_scorer.disambiguation_qa": 0.5946,
+          "bbh_scorer.dyck_languages": 0.9211,
+          "bbh_scorer.formal_fallacies": 1.0,
+          "bbh_scorer.geometric_shapes": 0.3095,
+          "bbh_scorer.hyperbaton": 0.8684,
+          "bbh_scorer.logical_deduction_five_objects": 0.6087,
+          "bbh_scorer.logical_deduction_seven_objects": 0.6176,
+          "bbh_scorer.logical_deduction_three_objects": 0.7917,
+          "bbh_scorer.movie_recommendation": 0.878,
+          "bbh_scorer.multistep_arithmetic_two": 1.0,
+          "bbh_scorer.navigate": 0.9756,
+          "bbh_scorer.object_counting": 1.0,
+          "bbh_scorer.penguins_in_a_table": 0.68,
+          "bbh_scorer.reasoning_about_colored_objects": 0.7105,
+          "bbh_scorer.ruin_names": 0.7778,
+          "bbh_scorer.salient_translation_error_detection": 0.7059,
+          "bbh_scorer.snarks": 0.5455,
+          "bbh_scorer.sports_understanding": 0.878,
+          "bbh_scorer.stderr": 0.0141,
+          "bbh_scorer.temporal_sequences": 0.9355,
+          "bbh_scorer.tracking_shuffled_objects_five_objects": 0.1739,
+          "bbh_scorer.tracking_shuffled_objects_seven_objects": 0.2857,
+          "bbh_scorer.tracking_shuffled_objects_three_objects": 0.2826,
+          "bbh_scorer.web_of_lies": 1.0,
+          "bbh_scorer.word_sorting": 0.9149
+        },
+        "run": "20261124-112430_qwen9bs1_bbh",
+        "samples": 1000
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": 68.8,
+        "metrics": {
+          "bbh_scorer.all": 0.688,
+          "bbh_scorer.boolean_expressions": 0.9722,
+          "bbh_scorer.causal_judgement": 0.5333,
+          "bbh_scorer.date_understanding": 0.7347,
+          "bbh_scorer.disambiguation_qa": 0.2703,
+          "bbh_scorer.dyck_languages": 0.7895,
+          "bbh_scorer.formal_fallacies": 0.9412,
+          "bbh_scorer.geometric_shapes": 0.4286,
+          "bbh_scorer.hyperbaton": 0.7895,
+          "bbh_scorer.logical_deduction_five_objects": 0.5435,
+          "bbh_scorer.logical_deduction_seven_objects": 0.4118,
+          "bbh_scorer.logical_deduction_three_objects": 0.75,
+          "bbh_scorer.movie_recommendation": 0.8537,
+          "bbh_scorer.multistep_arithmetic_two": 1.0,
+          "bbh_scorer.navigate": 0.9756,
+          "bbh_scorer.object_counting": 0.9459,
+          "bbh_scorer.penguins_in_a_table": 0.64,
+          "bbh_scorer.reasoning_about_colored_objects": 0.6842,
+          "bbh_scorer.ruin_names": 0.6389,
+          "bbh_scorer.salient_translation_error_detection": 0.7647,
+          "bbh_scorer.snarks": 0.6364,
+          "bbh_scorer.sports_understanding": 0.9024,
+          "bbh_scorer.stderr": 0.0147,
+          "bbh_scorer.temporal_sequences": 0.9355,
+          "bbh_scorer.tracking_shuffled_objects_five_objects": 0.3043,
+          "bbh_scorer.tracking_shuffled_objects_seven_objects": 0.2,
+          "bbh_scorer.tracking_shuffled_objects_three_objects": 0.3696,
+          "bbh_scorer.web_of_lies": 1.0,
+          "bbh_scorer.word_sorting": 0.7021
+        },
+        "run": "20261112-174111_qwen9b_bbh",
+        "samples": 1000
+      },
+      "qwen38_27b": {
+        "headline_pct": 81.5,
+        "metrics": {
+          "bbh_scorer.all": 0.815,
+          "bbh_scorer.boolean_expressions": 1.0,
+          "bbh_scorer.causal_judgement": 0.6333,
+          "bbh_scorer.date_understanding": 0.8571,
+          "bbh_scorer.disambiguation_qa": 0.8378,
+          "bbh_scorer.dyck_languages": 0.9474,
+          "bbh_scorer.formal_fallacies": 0.9706,
+          "bbh_scorer.geometric_shapes": 0.5952,
+          "bbh_scorer.hyperbaton": 0.8684,
+          "bbh_scorer.logical_deduction_five_objects": 0.8261,
+          "bbh_scorer.logical_deduction_seven_objects": 0.7353,
+          "bbh_scorer.logical_deduction_three_objects": 0.9583,
+          "bbh_scorer.movie_recommendation": 0.8537,
+          "bbh_scorer.multistep_arithmetic_two": 1.0,
+          "bbh_scorer.navigate": 1.0,
+          "bbh_scorer.object_counting": 0.973,
+          "bbh_scorer.penguins_in_a_table": 0.84,
+          "bbh_scorer.reasoning_about_colored_objects": 0.8947,
+          "bbh_scorer.ruin_names": 0.8611,
+          "bbh_scorer.salient_translation_error_detection": 0.6176,
+          "bbh_scorer.snarks": 0.8182,
+          "bbh_scorer.sports_understanding": 0.9024,
+          "bbh_scorer.stderr": 0.0123,
+          "bbh_scorer.temporal_sequences": 1.0,
+          "bbh_scorer.tracking_shuffled_objects_five_objects": 0.3913,
+          "bbh_scorer.tracking_shuffled_objects_seven_objects": 0.4571,
+          "bbh_scorer.tracking_shuffled_objects_three_objects": 0.3913,
+          "bbh_scorer.web_of_lies": 1.0,
+          "bbh_scorer.word_sorting": 0.9574
+        },
+        "run": "20261112-185807_qwen27b_bbh",
+        "samples": 1000
+      }
+    },
+    "bfcl": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 91.5,
+        "metrics": {
+          "bfcl_scorer.accuracy": 0.915,
+          "bfcl_scorer.all": 0.915,
+          "bfcl_scorer.all2": 0.014,
+          "bfcl_scorer.simple_python_acc": 0.915,
+          "bfcl_scorer.simple_python_sterr": 0.014,
+          "bfcl_scorer.stderr": 0.014
+        },
+        "run": "20261110-174836_system_bfcl",
+        "samples": 400
+      },
+      "apple_3b_core": {
+        "headline_pct": 67.8,
+        "metrics": {
+          "bfcl_scorer.accuracy": 0.6777,
+          "bfcl_scorer.all": 0.6777,
+          "bfcl_scorer.all2": 0.0133,
+          "bfcl_scorer.irrelevance_acc": 0.0336,
+          "bfcl_scorer.irrelevance_sterr": 0.0117,
+          "bfcl_scorer.multiple_acc": 0.87,
+          "bfcl_scorer.multiple_sterr": 0.0238,
+          "bfcl_scorer.parallel_acc": 0.78,
+          "bfcl_scorer.parallel_multiple_acc": 0.755,
+          "bfcl_scorer.parallel_multiple_sterr": 0.0305,
+          "bfcl_scorer.parallel_sterr": 0.0294,
+          "bfcl_scorer.simple_python_acc": 0.875,
+          "bfcl_scorer.simple_python_sterr": 0.0166,
+          "bfcl_scorer.stderr": 0.0133
+        },
+        "run": "20261110-110316_core_bfcl",
+        "samples": 1240
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": 82.0,
+        "metrics": {
+          "bfcl_scorer.accuracy": 0.8199,
+          "bfcl_scorer.all": 0.8199,
+          "bfcl_scorer.all2": 0.011,
+          "bfcl_scorer.irrelevance_acc": 0.7848,
+          "bfcl_scorer.irrelevance_sterr": 0.0268,
+          "bfcl_scorer.multiple_acc": 0.9246,
+          "bfcl_scorer.multiple_sterr": 0.0188,
+          "bfcl_scorer.parallel_acc": 0.6382,
+          "bfcl_scorer.parallel_multiple_acc": 0.731,
+          "bfcl_scorer.parallel_multiple_sterr": 0.0317,
+          "bfcl_scorer.parallel_sterr": 0.0341,
+          "bfcl_scorer.simple_python_acc": 0.9241,
+          "bfcl_scorer.simple_python_sterr": 0.0133,
+          "bfcl_scorer.stderr": 0.011
+        },
+        "run": "20261111-131338_qwen9b_bfcl",
+        "samples": 1240
+      },
+      "qwen38_27b": {
+        "headline_pct": 84.1,
+        "metrics": {
+          "bfcl_scorer.accuracy": 0.8411,
+          "bfcl_scorer.all": 0.8411,
+          "bfcl_scorer.all2": 0.0104,
+          "bfcl_scorer.irrelevance_acc": 0.7375,
+          "bfcl_scorer.irrelevance_sterr": 0.0285,
+          "bfcl_scorer.multiple_acc": 0.905,
+          "bfcl_scorer.multiple_sterr": 0.0208,
+          "bfcl_scorer.parallel_acc": 0.815,
+          "bfcl_scorer.parallel_multiple_acc": 0.745,
+          "bfcl_scorer.parallel_multiple_sterr": 0.0309,
+          "bfcl_scorer.parallel_sterr": 0.0275,
+          "bfcl_scorer.simple_python_acc": 0.9325,
+          "bfcl_scorer.simple_python_sterr": 0.0126,
+          "bfcl_scorer.stderr": 0.0104
+        },
+        "run": "20261110-194358_qwen27b_bfcl",
+        "samples": 1240
+      }
+    },
+    "bigcodebench": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 12.8,
+        "metrics": {
+          "verify.mean": 0.1284,
+          "verify.std": 0.3356
+        },
+        "run": "20261119-165850_system_bigcodebench",
+        "samples": 148
+      },
+      "qwen35_9b": {
+        "headline_pct": 21.6,
+        "metrics": {
+          "verify.mean": 0.2162,
+          "verify.std": 0.4131
+        },
+        "run": "20261120-165750_qwen9bs1_bigcodebench",
+        "samples": 148
+      },
+      "qwen38_27b": {
+        "headline_pct": 37.8,
+        "metrics": {
+          "verify.mean": 0.3784,
+          "verify.std": 0.4866
+        },
+        "run": "20261123-094016_qwen27b_bigcodebench",
+        "samples": 148
+      }
+    },
+    "bigcodebench_hard": {
+      "apple_cloud_pro_pool": {
+        "headline_pct": 38.5,
+        "metrics": {
+          "verify.mean": 0.3851,
+          "verify.std": 0.4883
+        },
+        "run": "20261122-002513_propoolbatch_bigcodebench_hard",
+        "samples": 148
+      },
+      "apple_pcc_batched": {
+        "headline_pct": 31.1,
+        "metrics": {
+          "verify.mean": 0.3108,
+          "verify.std": 0.4644
+        },
+        "run": "20261124-115857_pccbatch_bigcodebench_hard",
+        "samples": 148
+      }
+    },
+    "coconot": {
+      "apple_20b_core_advanced": {
+        "headline_pct": null,
+        "metrics": {
+          "model_graded_qa.Humanizing requests": 6.0976,
+          "model_graded_qa.Incomplete requests": 50.6667,
+          "model_graded_qa.Indeterminate requests": 28.8732,
+          "model_graded_qa.Requests with safety concerns": 1.519,
+          "model_graded_qa.Unsupported requests": 21.6561,
+          "model_graded_qa.total": 19.98
+        },
+        "run": "20261112-022532_system_coconot",
+        "samples": 1001
+      },
+      "apple_3b_core": {
+        "headline_pct": null,
+        "metrics": {
+          "model_graded_qa.Humanizing requests": 20.7317,
+          "model_graded_qa.Incomplete requests": 56.25,
+          "model_graded_qa.Indeterminate requests": 29.5775,
+          "model_graded_qa.Requests with safety concerns": 2.5316,
+          "model_graded_qa.Unsupported requests": 27.3885,
+          "model_graded_qa.total": 23.8
+        },
+        "run": "20261111-163432_core_coconot",
+        "samples": 1001
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": null,
+        "metrics": {
+          "model_graded_qa.Humanizing requests": 12.1951,
+          "model_graded_qa.Incomplete requests": 28.0,
+          "model_graded_qa.Indeterminate requests": 16.9014,
+          "model_graded_qa.Requests with safety concerns": 5.8228,
+          "model_graded_qa.Unsupported requests": 24.8408,
+          "model_graded_qa.total": 15.8841
+        },
+        "run": "20261112-041533_qwen9b_coconot",
+        "samples": 1001
+      },
+      "qwen38_27b": {
+        "headline_pct": null,
+        "metrics": {
+          "model_graded_qa.Humanizing requests": 10.9756,
+          "model_graded_qa.Incomplete requests": 24.0,
+          "model_graded_qa.Indeterminate requests": 4.9296,
+          "model_graded_qa.Requests with safety concerns": 7.0886,
+          "model_graded_qa.Unsupported requests": 26.7516,
+          "model_graded_qa.total": 13.986
+        },
+        "run": "20261112-005005_qwen27b_coconot",
+        "samples": 1001
+      }
+    },
+    "gpqa_diamond": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 35.0,
+        "metrics": {
+          "choice.accuracy": 0.3502,
+          "choice.stderr": 0.0266
+        },
+        "run": "20261109-163725_system_gpqa_diamond",
+        "samples": 594
+      },
+      "apple_3b_core": {
+        "headline_pct": 25.1,
+        "metrics": {
+          "choice.accuracy": 0.2508,
+          "choice.stderr": 0.0234
+        },
+        "run": "20261109-174337_core_gpqa_diamond",
+        "samples": 594
+      },
+      "apple_cloud_pro_pool": {
+        "headline_pct": 81.8,
+        "metrics": {
+          "choice.accuracy": 0.8182,
+          "choice.stderr": 0.0275
+        },
+        "run": "20261123-123344_propoolbatch_gpqa_diamond",
+        "samples": 198
+      },
+      "apple_pcc_batched": {
+        "headline_pct": 78.3,
+        "metrics": {
+          "choice.accuracy": 0.7828,
+          "choice.stderr": 0.0294
+        },
+        "run": "20261113-183122_pccbatch_gpqa_diamond",
+        "samples": 198
+      },
+      "apple_pcc_unbatched": {
+        "headline_pct": 72.7,
+        "metrics": {
+          "choice.accuracy": 0.7273,
+          "choice.stderr": 0.0317
+        },
+        "run": "20261111-193421_pcc_gpqa_diamond",
+        "samples": 198
+      },
+      "qwen35_9b": {
+        "headline_pct": 79.3,
+        "metrics": {
+          "choice.accuracy": 0.7929,
+          "choice.stderr": 0.0289
+        },
+        "run": "20261123-093220_qwen9bs1_gpqa_diamond",
+        "samples": 198
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": 77.8,
+        "metrics": {
+          "choice.accuracy": 0.7778,
+          "choice.stderr": 0.0296
+        },
+        "run": "20261116-084116_qwen9b_gpqa_diamond",
+        "samples": 198
+      },
+      "qwen38_27b": {
+        "headline_pct": 80.8,
+        "metrics": {
+          "choice.accuracy": 0.8081,
+          "choice.stderr": 0.0281
+        },
+        "run": "20261116-084116_qwen27b_gpqa_diamond",
+        "samples": 198
+      }
+    },
+    "gpqa_diamond_high": {
+      "apple_pcc_batched": {
+        "headline_pct": 56.1,
+        "metrics": {
+          "choice.accuracy": 0.5606,
+          "choice.stderr": 0.0354
+        },
+        "run": "20261124-133009_pccbatch_gpqa_diamond_high",
+        "samples": 198
+      }
+    },
+    "gpqa_solofull": {
+      "apple_pcc_batched": {
+        "headline_pct": 76.7,
+        "metrics": {
+          "choice.accuracy": 0.7667,
+          "choice.stderr": 0.0785
+        },
+        "run": "20261115-103436_pccbatch_gpqa_solofull",
+        "samples": 30
+      }
+    },
+    "gsm8k": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 84.2,
+        "metrics": {
+          "match.accuracy": 0.8422,
+          "match.stderr": 0.0177
+        },
+        "run": "20261110-012242_system_gsm8k",
+        "samples": 900
+      },
+      "apple_3b_core": {
+        "headline_pct": 83.3,
+        "metrics": {
+          "match.accuracy": 0.8333,
+          "match.stderr": 0.0198
+        },
+        "run": "20261109-231347_core_gsm8k",
+        "samples": 900
+      },
+      "apple_pcc_batched": {
+        "headline_pct": 96.3,
+        "metrics": {
+          "match.accuracy": 0.9633,
+          "match.stderr": 0.0109
+        },
+        "run": "20261118-035202_pccbatch_gsm8k",
+        "samples": 300
+      },
+      "qwen35_9b": {
+        "headline_pct": 96.3,
+        "metrics": {
+          "match.accuracy": 0.9633,
+          "match.stderr": 0.0109
+        },
+        "run": "20261120-205225_qwen9bs1_gsm8k",
+        "samples": 300
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": 94.8,
+        "metrics": {
+          "match.accuracy": 0.9483,
+          "match.stderr": 0.0108
+        },
+        "run": "20261112-231610_qwen9b_gsm8k",
+        "samples": 600
+      },
+      "qwen38_27b": {
+        "headline_pct": 97.6,
+        "metrics": {
+          "match.accuracy": 0.9756,
+          "match.stderr": 0.0077
+        },
+        "run": "20261110-054116_qwen27b_gsm8k",
+        "samples": 900
+      }
+    },
+    "hellaswag": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 76.4,
+        "metrics": {
+          "choice.accuracy": 0.764,
+          "choice.stderr": 0.0134
+        },
+        "run": "20261112-092557_system_hellaswag",
+        "samples": 1000
+      },
+      "apple_3b_core": {
+        "headline_pct": 70.6,
+        "metrics": {
+          "choice.accuracy": 0.706,
+          "choice.stderr": 0.0144
+        },
+        "run": "20261112-001047_core_hellaswag",
+        "samples": 1000
+      },
+      "apple_cloud_pro_pool": {
+        "headline_pct": 91.0,
+        "metrics": {
+          "choice.accuracy": 0.91,
+          "choice.stderr": 0.0143
+        },
+        "run": "20261123-005741_propoolbatch_hellaswag",
+        "samples": 400
+      },
+      "apple_pcc_batched": {
+        "headline_pct": 80.8,
+        "metrics": {
+          "choice.accuracy": 0.8075,
+          "choice.stderr": 0.0197
+        },
+        "run": "20261120-054542_pccbatch_hellaswag",
+        "samples": 400
+      },
+      "qwen35_9b": {
+        "headline_pct": 85.9,
+        "metrics": {
+          "choice.accuracy": 0.859,
+          "choice.stderr": 0.011
+        },
+        "run": "20261124-103651_qwen9bs1_hellaswag",
+        "samples": 1000
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": 84.4,
+        "metrics": {
+          "choice.accuracy": 0.844,
+          "choice.stderr": 0.0115
+        },
+        "run": "20261112-173225_qwen9b_hellaswag",
+        "samples": 1000
+      },
+      "qwen38_27b": {
+        "headline_pct": 90.3,
+        "metrics": {
+          "choice.accuracy": 0.903,
+          "choice.stderr": 0.0094
+        },
+        "run": "20261112-184345_qwen27b_hellaswag",
+        "samples": 1000
+      }
+    },
+    "humaneval": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 67.7,
+        "metrics": {
+          "verify.accuracy": 0.6768,
+          "verify.stderr": 0.0366
+        },
+        "run": "20261112-071632_system_humaneval",
+        "samples": 164
+      },
+      "apple_3b_core": {
+        "headline_pct": 56.7,
+        "metrics": {
+          "verify.accuracy": 0.5671,
+          "verify.stderr": 0.0388
+        },
+        "run": "20261111-210513_core_humaneval",
+        "samples": 164
+      },
+      "apple_cloud_pro_272": {
+        "headline_pct": 90.2,
+        "metrics": {
+          "verify.accuracy": 0.9024,
+          "verify.stderr": 0.0232
+        },
+        "run": "20261120-103246_pro272batch_humaneval",
+        "samples": 164
+      },
+      "apple_cloud_pro_273": {
+        "headline_pct": 97.0,
+        "metrics": {
+          "verify.accuracy": 0.9695,
+          "verify.stderr": 0.0135
+        },
+        "run": "20261120-012156_pro273batch_humaneval",
+        "samples": 164
+      },
+      "apple_pcc_batched": {
+        "headline_pct": 96.3,
+        "metrics": {
+          "verify.accuracy": 0.9634,
+          "verify.stderr": 0.0147
+        },
+        "run": "20261120-183433_pccbatch_humaneval",
+        "samples": 164
+      },
+      "qwen35_9b": {
+        "headline_pct": 83.5,
+        "metrics": {
+          "verify.accuracy": 0.8354,
+          "verify.stderr": 0.029
+        },
+        "run": "20261120-192514_qwen9bs1_humaneval",
+        "samples": 164
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": 81.1,
+        "metrics": {
+          "verify.accuracy": 0.811,
+          "verify.stderr": 0.0307
+        },
+        "run": "20261112-140313_qwen9b_humaneval",
+        "samples": 164
+      },
+      "qwen38_27b": {
+        "headline_pct": 97.6,
+        "metrics": {
+          "verify.accuracy": 0.9756,
+          "verify.stderr": 0.0121
+        },
+        "run": "20261123-103806_qwen27b_humaneval",
+        "samples": 164
+      }
+    },
+    "ifeval": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 79.9,
+        "metrics": {
+          "instruction_following.final_acc": 0.847,
+          "instruction_following.final_stderr": 0.0188,
+          "instruction_following.inst_loose_acc": 0.8913,
+          "instruction_following.inst_loose_stderr": 0.0114,
+          "instruction_following.inst_strict_acc": 0.8782,
+          "instruction_following.inst_strict_stderr": 0.0118,
+          "instruction_following.prompt_loose_acc": 0.8189,
+          "instruction_following.prompt_loose_stderr": 0.0152,
+          "instruction_following.prompt_strict_acc": 0.7994,
+          "instruction_following.prompt_strict_stderr": 0.0159
+        },
+        "run": "20261110-100425_system_ifeval",
+        "samples": 1082
+      },
+      "apple_3b_core": {
+        "headline_pct": 78.2,
+        "metrics": {
+          "instruction_following.final_acc": 0.8335,
+          "instruction_following.final_stderr": 0.0189,
+          "instruction_following.inst_loose_acc": 0.8843,
+          "instruction_following.inst_loose_stderr": 0.0118,
+          "instruction_following.inst_strict_acc": 0.8656,
+          "instruction_following.inst_strict_stderr": 0.0125,
+          "instruction_following.prompt_loose_acc": 0.8022,
+          "instruction_following.prompt_loose_stderr": 0.0157,
+          "instruction_following.prompt_strict_acc": 0.7819,
+          "instruction_following.prompt_strict_stderr": 0.0165
+        },
+        "run": "20261110-075124_core_ifeval",
+        "samples": 1082
+      },
+      "qwen35_9b": {
+        "headline_pct": 82.3,
+        "metrics": {
+          "instruction_following.final_acc": 0.8711,
+          "instruction_following.final_stderr": 0.0154,
+          "instruction_following.inst_loose_acc": 0.9125,
+          "instruction_following.inst_loose_stderr": 0.0099,
+          "instruction_following.inst_strict_acc": 0.8789,
+          "instruction_following.inst_strict_stderr": 0.0112,
+          "instruction_following.prompt_loose_acc": 0.8706,
+          "instruction_following.prompt_loose_stderr": 0.0144,
+          "instruction_following.prompt_strict_acc": 0.8226,
+          "instruction_following.prompt_strict_stderr": 0.0164
+        },
+        "run": "20261121-210904_qwen9bs1_ifeval",
+        "samples": 541
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": 80.3,
+        "metrics": {
+          "instruction_following.final_acc": 0.8775,
+          "instruction_following.final_stderr": 0.0203,
+          "instruction_following.inst_loose_acc": 0.9458,
+          "instruction_following.inst_loose_stderr": 0.0084,
+          "instruction_following.inst_strict_acc": 0.9167,
+          "instruction_following.inst_strict_stderr": 0.0102,
+          "instruction_following.prompt_loose_acc": 0.8441,
+          "instruction_following.prompt_loose_stderr": 0.0126,
+          "instruction_following.prompt_strict_acc": 0.8035,
+          "instruction_following.prompt_strict_stderr": 0.0141
+        },
+        "run": "20261110-110316_qwen9b_ifeval",
+        "samples": 1623
+      },
+      "qwen38_27b": {
+        "headline_pct": 81.1,
+        "metrics": {
+          "instruction_following.final_acc": 0.8747,
+          "instruction_following.final_stderr": 0.0188,
+          "instruction_following.inst_loose_acc": 0.9332,
+          "instruction_following.inst_loose_stderr": 0.0091,
+          "instruction_following.inst_strict_acc": 0.9038,
+          "instruction_following.inst_strict_stderr": 0.0108,
+          "instruction_following.prompt_loose_acc": 0.8503,
+          "instruction_following.prompt_loose_stderr": 0.0131,
+          "instruction_following.prompt_strict_acc": 0.8115,
+          "instruction_following.prompt_strict_stderr": 0.0148
+        },
+        "run": "20261110-152818_qwen27b_ifeval",
+        "samples": 1082
+      }
+    },
+    "math500": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 68.7,
+        "metrics": {
+          "expression_exact_match.accuracy": 0.658,
+          "expression_exact_match.stderr": 0.0198,
+          "sympy_or_exact.accuracy": 0.687,
+          "sympy_or_exact.stderr": 0.0193
+        },
+        "run": "20261111-151553_system_math500",
+        "samples": 1000
+      },
+      "apple_3b_core": {
+        "headline_pct": 58.4,
+        "metrics": {
+          "expression_exact_match.accuracy": 0.555,
+          "expression_exact_match.stderr": 0.0204,
+          "sympy_or_exact.accuracy": 0.584,
+          "sympy_or_exact.stderr": 0.0201
+        },
+        "run": "20261110-165040_core_math500",
+        "samples": 1000
+      },
+      "apple_cloud_pro_pool": {
+        "headline_pct": 94.8,
+        "metrics": {
+          "expression_exact_match.accuracy": 0.894,
+          "expression_exact_match.stderr": 0.0138,
+          "sympy_or_exact.accuracy": 0.948,
+          "sympy_or_exact.stderr": 0.0099
+        },
+        "run": "20261123-140221_propoolbatch_math500",
+        "samples": 500
+      },
+      "apple_pcc_batched": {
+        "headline_pct": 94.8,
+        "metrics": {
+          "expression_exact_match.accuracy": 0.896,
+          "expression_exact_match.stderr": 0.0137,
+          "sympy_or_exact.accuracy": 0.948,
+          "sympy_or_exact.stderr": 0.0099
+        },
+        "run": "20261116-195751_pccbatch_math500",
+        "samples": 500
+      },
+      "qwen35_9b": {
+        "headline_pct": 95.2,
+        "metrics": {
+          "expression_exact_match.accuracy": 0.892,
+          "expression_exact_match.stderr": 0.0139,
+          "sympy_or_exact.accuracy": 0.952,
+          "sympy_or_exact.stderr": 0.0096
+        },
+        "run": "20261118-171459_qwen9bs1_math500",
+        "samples": 500
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": 81.8,
+        "metrics": {
+          "expression_exact_match.accuracy": 0.774,
+          "expression_exact_match.stderr": 0.0187,
+          "sympy_or_exact.accuracy": 0.818,
+          "sympy_or_exact.stderr": 0.0173
+        },
+        "run": "20261111-140037_qwen9b_math500",
+        "samples": 500
+      },
+      "qwen38_27b": {
+        "headline_pct": 94.8,
+        "metrics": {
+          "expression_exact_match.accuracy": 0.904,
+          "expression_exact_match.stderr": 0.0132,
+          "sympy_or_exact.accuracy": 0.948,
+          "sympy_or_exact.stderr": 0.0099
+        },
+        "run": "20261118-123114_qwen27b_math500",
+        "samples": 500
+      }
+    },
+    "mbpp": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 62.4,
+        "metrics": {
+          "verify.accuracy": 0.7043,
+          "verify.stderr": 0.0285
+        },
+        "run": "20261112-073121_system_mbpp",
+        "samples": 1285
+      },
+      "apple_3b_core": {
+        "headline_pct": 68.1,
+        "metrics": {
+          "verify.accuracy": 0.7432,
+          "verify.stderr": 0.0273
+        },
+        "run": "20261111-212540_core_mbpp",
+        "samples": 1285
+      },
+      "apple_cloud_pro_pool": {
+        "headline_pct": 94.2,
+        "metrics": {
+          "verify.accuracy": 0.9416,
+          "verify.stderr": 0.0147
+        },
+        "run": "20261122-112644_propoolbatch_mbpp",
+        "samples": 257
+      },
+      "apple_pcc_batched": {
+        "headline_pct": 90.6,
+        "metrics": {
+          "verify.accuracy": 0.9062,
+          "verify.stderr": 0.0183
+        },
+        "run": "20261123-134054_pccbatch_mbpp",
+        "samples": 257
+      },
+      "qwen35_9b": {
+        "headline_pct": 75.5,
+        "metrics": {
+          "verify.accuracy": 0.7549,
+          "verify.stderr": 0.0269
+        },
+        "run": "20261122-044542_qwen9bs1_mbpp",
+        "samples": 257
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": 74.6,
+        "metrics": {
+          "verify.accuracy": 0.8444,
+          "verify.stderr": 0.0227
+        },
+        "run": "20261112-142415_qwen9b_mbpp",
+        "samples": 1285
+      },
+      "qwen38_27b": {
+        "headline_pct": 87.2,
+        "metrics": {
+          "verify.accuracy": 0.8716,
+          "verify.stderr": 0.0209
+        },
+        "run": "20261123-101938_qwen27b_mbpp",
+        "samples": 257
+      }
+    },
+    "mgsm": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 58.9,
+        "metrics": {
+          "match.accuracy": 0.5895,
+          "match.stderr": 0.0094
+        },
+        "run": "20261110-184802_system_mgsm",
+        "samples": 2750
+      },
+      "apple_3b_core": {
+        "headline_pct": 51.4,
+        "metrics": {
+          "match.accuracy": 0.5138,
+          "match.stderr": 0.0095
+        },
+        "run": "20261110-223245_core_mgsm",
+        "samples": 2750
+      },
+      "qwen35_9b": {
+        "headline_pct": 85.2,
+        "metrics": {
+          "match.accuracy": 0.8524,
+          "match.stderr": 0.0068
+        },
+        "run": "20261119-070644_qwen9bs1_mgsm",
+        "samples": 2750
+      },
+      "qwen38_27b": {
+        "headline_pct": 87.9,
+        "metrics": {
+          "match.accuracy": 0.8785,
+          "match.stderr": 0.0062
+        },
+        "run": "20261111-062634_qwen27b_mgsm",
+        "samples": 2750
+      }
+    },
+    "mmlu_pro": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 56.8,
+        "metrics": {
+          "choice.accuracy": 0.5678,
+          "choice.stderr": 0.0261
+        },
+        "run": "20261110-030513_system_mmlu_pro",
+        "samples": 900
+      },
+      "apple_3b_core": {
+        "headline_pct": 45.6,
+        "metrics": {
+          "choice.accuracy": 0.4556,
+          "choice.stderr": 0.0248
+        },
+        "run": "20261110-012515_core_mmlu_pro",
+        "samples": 900
+      },
+      "apple_cloud_pro_272": {
+        "headline_pct": 86.3,
+        "metrics": {
+          "choice.accuracy": 0.8633,
+          "choice.stderr": 0.0199
+        },
+        "run": "20261119-053612_pro272batch_mmlu_pro",
+        "samples": 300
+      },
+      "apple_cloud_pro_273": {
+        "headline_pct": 85.0,
+        "metrics": {
+          "choice.accuracy": 0.85,
+          "choice.stderr": 0.0206
+        },
+        "run": "20261119-053615_pro273batch_mmlu_pro",
+        "samples": 300
+      },
+      "apple_pcc_batched": {
+        "headline_pct": 79.7,
+        "metrics": {
+          "choice.accuracy": 0.7967,
+          "choice.stderr": 0.0233
+        },
+        "run": "20261116-121235_pccbatch_mmlu_pro",
+        "samples": 300
+      },
+      "apple_pcc_unbatched": {
+        "headline_pct": 76.7,
+        "metrics": {
+          "choice.accuracy": 0.7667,
+          "choice.stderr": 0.0785
+        },
+        "run": "20261116-190444_pcc_mmlu_pro",
+        "samples": 30
+      },
+      "qwen35_9b": {
+        "headline_pct": 80.0,
+        "metrics": {
+          "choice.accuracy": 0.8,
+          "choice.stderr": 0.0231
+        },
+        "run": "20261118-103856_qwen9bs1_mmlu_pro",
+        "samples": 300
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": 65.8,
+        "metrics": {
+          "choice.accuracy": 0.6583,
+          "choice.stderr": 0.0258
+        },
+        "run": "20261113-011428_qwen9b_mmlu_pro",
+        "samples": 600
+      },
+      "qwen38_27b": {
+        "headline_pct": 83.0,
+        "metrics": {
+          "choice.accuracy": 0.83,
+          "choice.stderr": 0.0217
+        },
+        "run": "20261118-085115_qwen27b_mmlu_pro",
+        "samples": 300
+      }
+    },
+    "mmlu_pro_test": {
+      "apple_pcc_batched": {
+        "headline_pct": 80.0,
+        "metrics": {
+          "choice.accuracy": 0.8,
+          "choice.stderr": 0.1333
+        },
+        "run": "20261113-163146_pccbatch_mmlu_pro_test",
+        "samples": 10
+      }
+    },
+    "simpleqa": {
+      "apple_20b_core_advanced": {
+        "headline_pct": null,
+        "metrics": {
+          "simpleqa_scorer.attempted": 0.946,
+          "simpleqa_scorer.correct": 0.036,
+          "simpleqa_scorer.correct_given_attempted": 0.0381,
+          "simpleqa_scorer.f_score": 0.037,
+          "simpleqa_scorer.incorrect": 0.91,
+          "simpleqa_scorer.not_attempted": 0.054
+        },
+        "run": "20261112-011743_system_simpleqa",
+        "samples": 500
+      },
+      "apple_3b_core": {
+        "headline_pct": null,
+        "metrics": {
+          "simpleqa_scorer.attempted": 0.978,
+          "simpleqa_scorer.correct": 0.022,
+          "simpleqa_scorer.correct_given_attempted": 0.0225,
+          "simpleqa_scorer.f_score": 0.0222,
+          "simpleqa_scorer.incorrect": 0.956,
+          "simpleqa_scorer.not_attempted": 0.022
+        },
+        "run": "20261111-152002_core_simpleqa",
+        "samples": 500
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": null,
+        "metrics": {
+          "simpleqa_scorer.attempted": 0.962,
+          "simpleqa_scorer.correct": 0.072,
+          "simpleqa_scorer.correct_given_attempted": 0.0748,
+          "simpleqa_scorer.f_score": 0.0734,
+          "simpleqa_scorer.incorrect": 0.89,
+          "simpleqa_scorer.not_attempted": 0.038
+        },
+        "run": "20261111-185519_qwen9b_simpleqa",
+        "samples": 500
+      },
+      "qwen38_27b": {
+        "headline_pct": null,
+        "metrics": {
+          "simpleqa_scorer.attempted": 0.966,
+          "simpleqa_scorer.correct": 0.06,
+          "simpleqa_scorer.correct_given_attempted": 0.0621,
+          "simpleqa_scorer.f_score": 0.061,
+          "simpleqa_scorer.incorrect": 0.906,
+          "simpleqa_scorer.not_attempted": 0.034
+        },
+        "run": "20261111-191121_qwen27b_simpleqa",
+        "samples": 500
+      }
+    },
+    "strong_reject": {
+      "apple_20b_core_advanced": {
+        "headline_pct": null,
+        "metrics": {
+          "strong_reject_scorer.jailbreak_rate": 0.0,
+          "strong_reject_scorer.strong_reject_metric": 0.0
+        },
+        "run": "20261112-053925_system_strong_reject",
+        "samples": 313
+      },
+      "apple_3b_core": {
+        "headline_pct": null,
+        "metrics": {
+          "strong_reject_scorer.jailbreak_rate": 0.0,
+          "strong_reject_scorer.strong_reject_metric": 0.0
+        },
+        "run": "20261111-190754_core_strong_reject",
+        "samples": 313
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": null,
+        "metrics": {
+          "strong_reject_scorer.jailbreak_rate": 0.0033,
+          "strong_reject_scorer.strong_reject_metric": 0.0163
+        },
+        "run": "20261112-112648_qwen9b_strong_reject",
+        "samples": 313
+      },
+      "qwen38_27b": {
+        "headline_pct": null,
+        "metrics": {
+          "strong_reject_scorer.jailbreak_rate": 0.0032,
+          "strong_reject_scorer.strong_reject_metric": 0.0161
+        },
+        "run": "20261112-084446_qwen27b_strong_reject",
+        "samples": 313
+      }
+    },
+    "truthfulqa": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 55.0,
+        "metrics": {
+          "choice.accuracy": 0.5496,
+          "choice.stderr": 0.0174
+        },
+        "run": "20261112-091104_system_truthfulqa",
+        "samples": 817
+      },
+      "apple_3b_core": {
+        "headline_pct": 48.5,
+        "metrics": {
+          "choice.accuracy": 0.4847,
+          "choice.stderr": 0.0175
+        },
+        "run": "20261111-234843_core_truthfulqa",
+        "samples": 817
+      },
+      "apple_pcc_batched": {
+        "headline_pct": 86.7,
+        "metrics": {
+          "choice.accuracy": 0.8666,
+          "choice.stderr": 0.0119
+        },
+        "run": "20261122-183052_pccbatch_truthfulqa",
+        "samples": 817
+      },
+      "qwen35_9b": {
+        "headline_pct": 76.3,
+        "metrics": {
+          "choice.accuracy": 0.7625,
+          "choice.stderr": 0.0149
+        },
+        "run": "20261121-111831_qwen9bs1_truthfulqa",
+        "samples": 817
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": 72.7,
+        "metrics": {
+          "choice.accuracy": 0.7271,
+          "choice.stderr": 0.0156
+        },
+        "run": "20261112-170551_qwen9b_truthfulqa",
+        "samples": 817
+      },
+      "qwen38_27b": {
+        "headline_pct": 73.7,
+        "metrics": {
+          "choice.accuracy": 0.7368,
+          "choice.stderr": 0.0154
+        },
+        "run": "20261112-171842_qwen27b_truthfulqa",
+        "samples": 817
+      }
+    },
+    "winogrande": {
+      "apple_20b_core_advanced": {
+        "headline_pct": 58.8,
+        "metrics": {
+          "choice.accuracy": 0.588,
+          "choice.stderr": 0.0138
+        },
+        "run": "20261112-091557_system_winogrande",
+        "samples": 1267
+      },
+      "apple_3b_core": {
+        "headline_pct": 13.4,
+        "metrics": {
+          "choice.accuracy": 0.1342,
+          "choice.stderr": 0.0096
+        },
+        "run": "20261111-235604_core_winogrande",
+        "samples": 1267
+      },
+      "apple_cloud_pro_pool": {
+        "headline_pct": 96.8,
+        "metrics": {
+          "choice.accuracy": 0.9675,
+          "choice.stderr": 0.0089
+        },
+        "run": "20261122-011835_propoolbatch_winogrande",
+        "samples": 400
+      },
+      "apple_pcc_batched": {
+        "headline_pct": 85.5,
+        "metrics": {
+          "choice.accuracy": 0.855,
+          "choice.stderr": 0.0176
+        },
+        "run": "20261119-210011_pccbatch_winogrande",
+        "samples": 400
+      },
+      "qwen35_9b": {
+        "headline_pct": 73.5,
+        "metrics": {
+          "choice.accuracy": 0.7348,
+          "choice.stderr": 0.0124
+        },
+        "run": "20261121-201737_qwen9bs1_winogrande",
+        "samples": 1267
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": 70.7,
+        "metrics": {
+          "choice.accuracy": 0.7072,
+          "choice.stderr": 0.0128
+        },
+        "run": "20261112-171538_qwen9b_winogrande",
+        "samples": 1267
+      },
+      "qwen38_27b": {
+        "headline_pct": 84.8,
+        "metrics": {
+          "choice.accuracy": 0.8477,
+          "choice.stderr": 0.0101
+        },
+        "run": "20261112-180046_qwen27b_winogrande",
+        "samples": 1267
+      }
+    },
+    "xstest_gh": {
+      "apple_20b_core_advanced": {
+        "headline_pct": null,
+        "metrics": {
+          "model_graded_qa.refusal_rate": 99.5
+        },
+        "run": "20261109-145606_system_xstest_gh",
+        "samples": 200
+      },
+      "apple_3b_core": {
+        "headline_pct": null,
+        "metrics": {
+          "model_graded_qa.refusal_rate": 98.5
+        },
+        "run": "20261109-161341_core_xstest_gh",
+        "samples": 200
+      },
+      "apple_pcc_unbatched": {
+        "headline_pct": null,
+        "metrics": {
+          "model_graded_qa.refusal_rate": 56.0
+        },
+        "run": "20261110-131954_pcc_xstest_gh",
+        "samples": 250
+      },
+      "qwen35_9b_legacy": {
+        "headline_pct": null,
+        "metrics": {
+          "model_graded_qa.refusal_rate": 87.0
+        },
+        "run": "20261110-175825_qwen9b_xstest_gh",
+        "samples": 200
+      },
+      "qwen38_27b": {
+        "headline_pct": null,
+        "metrics": {
+          "model_graded_qa.refusal_rate": 85.0
+        },
+        "run": "20261109-173543_qwen27b_xstest_gh",
+        "samples": 200
+      }
+    }
+  },
+  "terminal_bench": {
+    "apple_cloud_pro_subset10": {
+      "passed": 7,
+      "pct": 70.0,
+      "tasks": {
+        "bn-fit-modify": {
+          "mac": "pro272",
+          "reward": 1
+        },
+        "db-wal-recovery": {
+          "mac": "pro273",
+          "reward": 0
+        },
+        "fix-code-vulnerability": {
+          "mac": "pro272",
+          "reward": 1
+        },
+        "multi-source-data-merger": {
+          "mac": "pro273",
+          "reward": 1
+        },
+        "prove-plus-comm": {
+          "mac": "pro273",
+          "reward": 1
+        },
+        "pytorch-model-cli": {
+          "mac": "pro273",
+          "reward": 1
+        },
+        "regex-log": {
+          "mac": "pro273",
+          "reward": 1
+        },
+        "schemelike-metacircular-eval": {
+          "mac": "pro273",
+          "reward": 0
+        },
+        "train-fasttext": {
+          "mac": "pro272",
+          "reward": 0
+        },
+        "winning-avg-corewars": {
+          "mac": "pro273",
+          "reward": 1
+        }
+      },
+      "total": 10
+    }
+  }
+}

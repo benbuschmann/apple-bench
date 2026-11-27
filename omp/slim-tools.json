@@ -1,0 +1,10 @@
+{
+  "_comment": "Short replacements for omp tool descriptions, applied by bin/fm-proxy ONLY to requests carrying header X-Apple-Bench-Slim: 1 (sent by the apple-* omp profiles). Tools not listed here are dropped from slim requests. Parameter schemas are untouched; only description text is swapped. `edit` is chosen by schema: `edit:replace` when the tool has old_string (omp edit.mode=replace, the bin/omp-apple default), `edit:hashline` otherwise. Derived from omp 18.16.0; re-check after upgrades.",
+  "read": "Read a file or list a directory. Line ranges go in the path: `file.py:40-80` (lines 40-80), `file.py:-20` (last 20).",
+  "bash": "Run one shell command (zsh on macOS). Chain dependent steps with `&&`. Use the `cwd` parameter instead of `cd`. Do not pipe into head/tail; long output is truncated automatically.",
+  "edit:replace": "Replace text in an existing file. `old_string` must match the file exactly (copy it from `read`, without line numbers) and should be the smallest unique snippet; `new_string` is its replacement. Set `replace_all` to change every occurrence. Read the file before editing. To create or fully rewrite a file use `write`.",
+  "edit:hashline": "Patch an existing file using line numbers and the `[PATH#TAG]` header shown by your latest `read` of it. Input is `[PATH#TAG]` on the first line, then one or more operations. Do NOT paste the file or numbered lines; only operations.\n`PUT N.=M:` replace lines N..M (inclusive) with the `+` lines that follow.\n`PUT <N:` / `PUT >N:` insert the `+` lines before/after line N.\n`CUT N.=M` delete lines N..M (no body).\nBody lines start with `+` then the exact new text including indentation. To rewrite a whole file use `write` instead.\nExample (replace line 3 only):\n[app.py#A1B2]\nPUT 3.=3:\n+    return a + b",
+  "write": "Create a new file or replace a whole file with `content`. Prefer `edit` for small changes to existing files.",
+  "glob": "List files matching a glob pattern, e.g. `src/**/*.py`. Multiple patterns separated by `;`.",
+  "grep": "Search file contents with a regex. `path` may be a file, directory, or glob (default `.`). Case-sensitive unless `case` is false."
+}

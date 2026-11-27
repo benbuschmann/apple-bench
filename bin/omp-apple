@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# omp-apple: start an omp session pinned to exactly one Apple model.
+#
+#   omp-apple system [omp args...]    on-device AFM 3 Core Advanced (8K context)
+#   omp-apple pcc    [omp args...]    Private Cloud Compute model (32K context)
+#
+# Uses the isolated omp profile apple-<model> (installed by bin/setup): its models.yml contains only that
+# model, and its config pins every role (default/smol/slow/plan/advisor) to it.
+# Sessions are stored under ./sessions/<model>/ in this repo.
+#
+# OMP_APPLE_MODE=slim (default)  ~1.6K-token harness prompt (measured): our system prompt
+#                                (omp/prompts/slim-system.md), tools read,bash,edit,write,glob,grep, and short
+#                                tool descriptions (omp/slim-tools.json, applied by fm-proxy via the apple/<m> provider).
+# OMP_APPLE_MODE=full            omp's own prompt and all tool descriptions (~7.9K tokens with lean flags;
+#                                barely fits `system`'s 8K). Use it to measure what the slimming changes.
+# PI_EDIT_VARIANT=replace (default here) old_string/new_string edits. omp's own default is `hashline`
+#                                (line-number patch DSL), which the on-device model kept getting wrong (0/3 runs used it).
+#                                Set PI_EDIT_VARIANT=hashline to use omp's default.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+model="${1:-}"; shift || true
+case "$model" in system|pcc) ;; *) sed -n '2,20p' "$0"; exit 2;; esac
+
+"$ROOT/bin/fm-server" require "$model" || {
+  echo "hint: bin/fm-server start$( [[ $model == pcc ]] && echo ' --terminal  (PCC needs a Terminal.app-owned server)')" >&2; exit 1; }
+
+export PI_EDIT_VARIANT="${PI_EDIT_VARIANT:-replace}"
+flags=(--no-skills --no-rules --no-context-files --no-lsp --no-extensions --no-title)
+mode="${OMP_APPLE_MODE:-slim}"
+case "$mode" in
+  slim)
+    provider=apple
+    flags+=(--system-prompt "$ROOT/omp/prompts/slim-system.md")
+    [[ " $* " == *" --tools"* ]] || flags+=(--tools read,bash,edit,write,glob,grep)
+    ;;
+  full)
+    provider=apple-full
+    ;;
+  *) echo "OMP_APPLE_MODE must be slim or full" >&2; exit 2;;
+esac
+m="$provider/$model"
+mkdir -p "$ROOT/sessions/$model"
+exec omp --profile "apple-$model" --model "$m" --models "$m" --smol "$m" --slow "$m" --plan "$m" \
+  --session-dir "$ROOT/sessions/$model" "${flags[@]}" "$@"

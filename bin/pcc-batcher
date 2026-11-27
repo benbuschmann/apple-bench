@@ -1,0 +1,401 @@
+#!/usr/bin/env python3
+"""pcc-batcher: pack many independent chat requests into one PCC request (stdlib only).
+
+Why: the PCC quota counts requests, not tokens (measured over 3 cycles: ~140 successful requests per ~20 h window
+whether replies were 256 or 4,096 tokens), while one request may use a 32,768-token window. Packing N questions per
+request multiplies what a window can answer by about N.
+
+How: an OpenAI-compatible server (default :1993). Clients (Inspect with --max-connections K) send ordinary
+single-question requests for model "pcc". The batcher queues compatible ones (single user turn, optional system
+message, no tools, not streamed, same system prompt + temperature), and when it has --max-items of them, fills the
+token budget, or no new request arrives for --linger seconds, it sends ONE request upstream:
+
+    You are answering N separate, independent requests ... <<<BEGIN i>>> reply <<<END i>>> ...
+    === REQUEST 1 === ... === REQUEST N === ...
+
+It splits the reply on the markers and answers each client with its own chat.completion, so the benchmark harness
+and scorer are untouched. Self-healing:
+  - an item missing from the reply (truncated or skipped) is re-queued; after --max-attempts it is sent alone;
+  - a guardrail refusal of the whole batch is bisected (each half retried) down to the single offending item,
+    which gets the same empty content_filter completion an unbatched request would;
+  - an upstream 429 (quota) is returned to every member, so queue scripts see the cutoff as before.
+Anything not batchable (tools, multi-turn, streaming, other models, GETs) is passed straight through.
+
+Every upstream batch is logged to --ledger (JSONL): size, estimated/actual tokens, latency, parse result.
+
+Usage: pcc-batcher [--listen 127.0.0.1:1993] [--upstream http://127.0.0.1:1992] [--max-items 10] ...
+"""
+import subprocess
+import argparse, hashlib, itertools, json, os, re, sys, threading, time, urllib.error, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ap = argparse.ArgumentParser()
+ap.add_argument("--listen", default="127.0.0.1:1993")
+ap.add_argument("--upstream", default="http://127.0.0.1:1992", help="PCC route (throttle lane -> fm-proxy -> fm serve)")
+ap.add_argument("--max-items", type=int, default=10, help="most requests packed into one PCC call")
+ap.add_argument("--context", type=int, default=32768, help="PCC window shared by prompt and reply")
+ap.add_argument("--reply-per-item", type=int, default=1500, help="reply tokens reserved per item (capped by its max_tokens)")
+ap.add_argument("--linger", type=float, default=15, help="flush when no new request has arrived for this long (s)")
+ap.add_argument("--max-wait", type=float, default=90, help="flush when the oldest queued request has waited this long (s)")
+ap.add_argument("--max-attempts", type=int, default=2, help="batched attempts per item before it is sent alone")
+ap.add_argument("--chars-per-token", type=float, default=3.6)
+ap.add_argument("--origin-host", default=None, help="ledger host label when PCC runs on another Mac (default: this Mac)")
+ap.add_argument("--origin-os-build", default=None, help="ledger os_build label when PCC runs on another Mac")
+ap.add_argument("--prompt", choices=["compact", "full"], default="full",
+                help="full: ask for the complete step-by-step reasoning each request would get alone (v2, default); "
+                     "compact: v1 wording (measured 2026-11-13: 4x shorter replies, GPQA -8.8 pts vs unbatched)")
+ap.add_argument("--ledger", default=os.path.join(ROOT, "results", "pcc-batches.jsonl"))
+ap.add_argument("--cache", default=os.path.join(ROOT, "results", "pcc-batch-cache.jsonl"),
+                help="answers already paid for, keyed by request body hash; '' disables. A resent request (client "
+                     "timeout/retry, eval-retry after a quota stop, batcher restart) joins the in-flight one or gets "
+                     "the stored answer instead of spending quota again. Identical requests share one answer, so run "
+                     "PCC tasks with --epochs 1 (repeat passes would all get the first answer).")
+args = ap.parse_args()
+
+HEADER = (
+    "You are answering {n} separate, independent requests in one reply. Treat each one as if it were the only "
+    "request you received: follow its own instructions exactly, including any required answer format, and give it "
+    "the same care and length you would give it alone. Never refer to the other requests.\n\n"
+    "Write your complete reply to each request between its markers, in order, like this:\n"
+    "<<<BEGIN 1>>>\n(your full reply to request 1)\n<<<END 1>>>\n<<<BEGIN 2>>>\n(your full reply to request 2)\n<<<END 2>>>\n\n"
+    "Answer all {n} requests. Do not skip any, and do not write anything outside the markers.\n"
+)
+HEADER_FULL = (
+    "You will receive {n} separate, independent requests. Answer each one exactly as you would if it were the only "
+    "request you had received.\n\n"
+    "Important: give every request your full effort. Think it through step by step and write out all of your "
+    "reasoning before its final answer, at the same length and level of detail you would use for it alone. Do not "
+    "shorten, compress or skip reasoning because there are several requests: this reply has plenty of room, and a "
+    "long reply is expected. Follow each request's own instructions exactly, including any required answer format. "
+    "Never refer to the other requests.\n\n"
+    "Write your complete reply to each request between its markers, in order:\n"
+    "<<<BEGIN 1>>>\n(your full reply to request 1, with all reasoning)\n<<<END 1>>>\n"
+    "<<<BEGIN 2>>>\n(your full reply to request 2, with all reasoning)\n<<<END 2>>>\n\n"
+    "Answer all {n} requests. Do not skip any, and do not write anything outside the markers.\n"
+)
+if args.prompt == "full":
+    HEADER = HEADER_FULL
+ITEM = "\n=== REQUEST {i} ===\n{text}\n"
+MARK = re.compile(r"<<<BEGIN (\d+)>>>\s*(.*?)\s*(?:<<<END \1>>>|(?=<<<BEGIN \d+>>>)|\Z)", re.S)
+
+LOCK = threading.Lock()
+CACHE, INFLIGHT = {}, {}   # body hash -> (status, response bytes) / Item
+if args.cache and os.path.exists(args.cache):
+    for _line in open(args.cache):
+        try:
+            _r = json.loads(_line); CACHE[_r["key"]] = (200, _r["response"].encode())
+        except Exception:
+            pass
+WAKE = threading.Condition(LOCK)
+QUEUES = {}          # key -> list[Item]
+BATCH_IDS = itertools.count(1)
+
+
+class Item:
+    def __init__(self, body, key):
+        self.body, self.key = body, key
+        msgs = body["messages"]
+        self.system = next((m["content"] for m in msgs if m["role"] == "system"), None)
+        self.text = next(m["content"] for m in msgs if m["role"] == "user")
+        self.reply_budget = min(int(body.get("max_tokens") or body.get("max_completion_tokens") or args.reply_per_item),
+                                args.reply_per_item)
+        self.tokens = len(self.text) / args.chars_per_token
+        self.arrived = time.time()
+        self.attempts = 0
+        self.done = threading.Event()
+        self.status, self.response = None, None
+
+    def finish(self, status, response):
+        self.status, self.response = status, response
+        self.done.set()
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list) and all(isinstance(p, dict) and p.get("type") == "text" for p in content):
+        return "\n".join(p["text"] for p in content)
+    return None
+
+
+def batch_key(body):
+    """Return a grouping key if this request can be batched, else None."""
+    if body.get("model") != "pcc" or body.get("stream") or body.get("tools") or body.get("n", 1) != 1:
+        return None
+    msgs = body.get("messages") or []
+    roles = [m.get("role") for m in msgs]
+    if roles not in (["user"], ["system", "user"]):
+        return None
+    for m in msgs:
+        t = text_of(m.get("content"))
+        if t is None:
+            return None
+        m["content"] = t
+    sysmsg = msgs[0]["content"] if roles[0] == "system" else ""
+    return json.dumps([sysmsg, body.get("temperature"), body.get("top_p"), body.get("reasoning_effort")])
+
+
+OS_BUILD = subprocess.run(["sw_vers", "-buildVersion"], capture_output=True, text=True).stdout.strip()
+HOST = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True).stdout.strip()
+
+
+def ledger(rec):
+    rec.setdefault("os_build", args.origin_os_build or OS_BUILD)
+    rec.setdefault("host", args.origin_host or HOST)
+    with open(args.ledger, "a") as f:
+        f.write(json.dumps(rec) + "\n")
+
+
+def post(body, timeout=7500):
+    req = urllib.request.Request(args.upstream.rstrip("/") + "/v1/chat/completions", json.dumps(body).encode(),
+                                 {"Content-Type": "application/json"})
+    try:
+        r = urllib.request.urlopen(req, timeout=timeout)
+        return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except Exception as e:  # connection reset, timeout
+        return 599, json.dumps({"error": {"message": f"pcc-batcher upstream error: {e!r}", "code": "upstream"}}).encode()
+
+
+def completion(content, finish, prompt_tokens, completion_tokens, extra=None):
+    out = {"id": f"chatcmpl-pccbatch-{time.time_ns()}", "object": "chat.completion", "created": int(time.time()),
+           "model": "pcc", "choices": [{"index": 0, "finish_reason": finish,
+                                        "message": {"role": "assistant", "content": content, "refusal": None}}],
+           "usage": {"prompt_tokens": int(prompt_tokens), "completion_tokens": int(completion_tokens),
+                     "total_tokens": int(prompt_tokens + completion_tokens)}}
+    if extra:
+        out["pcc_batch"] = extra
+    return json.dumps(out).encode()
+
+
+def is_empty_timeout(raw):
+    """PCC occasionally returns HTTP 200 with empty content and 0 tokens after ~5 min (e.g. reasoning_effort=high)."""
+    try:
+        r = json.loads(raw)
+        ch = (r.get("choices") or [{}])[0]
+        content = (ch.get("message") or {}).get("content") or ""
+        finish = ch.get("finish_reason")
+        tot = (r.get("usage") or {}).get("total_tokens", 0)
+        return not content.strip() and finish != "content_filter" and not tot
+    except Exception:
+        return False
+
+
+def run_solo(it, bid):
+    """Send one item exactly as the client sent it (no wrapper)."""
+    t0 = time.time()
+    code, raw = post(it.body)
+    empty_to = code == 200 and is_empty_timeout(raw)
+    if empty_to:
+        code = 504
+        raw = json.dumps({"error": {"message": "pcc-batcher: upstream returned empty HTTP 200 (0 tokens)", "code": "empty_200_timeout"}}).encode()
+    ledger({"batch": bid, "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "n": 1, "solo": True, "http": code,
+            "latency_s": round(time.time() - t0, 1), **({"empty_200": True} if empty_to else {})})
+    it.finish(code, raw)
+
+
+def run_batch(items):
+    """One upstream request for these items. Re-queues items that came back missing."""
+    bid = next(BATCH_IDS)
+    if len(items) == 1 and items[0].attempts >= args.max_attempts:
+        return run_solo(items[0], bid)
+    for it in items:
+        it.attempts += 1
+    n = len(items)
+    prompt = HEADER.format(n=n) + "".join(ITEM.format(i=i + 1, text=it.text) for i, it in enumerate(items))
+    prompt_est = len(prompt) / args.chars_per_token + (len(items[0].system or "") / args.chars_per_token)
+    reply = int(min(sum(it.reply_budget for it in items) + 40 * n, args.context - prompt_est - 256))
+    msgs = ([{"role": "system", "content": items[0].system}] if items[0].system else []) + \
+           [{"role": "user", "content": prompt}]
+    body = {k: v for k, v in items[0].body.items() if k in ("temperature", "top_p", "seed", "stop", "reasoning_effort")}
+    body.update(model="pcc", messages=msgs, max_tokens=reply, stream=False)
+    t0 = time.time()
+    code, raw = post(body)
+    rec = {"prompt": args.prompt, "batch": bid, "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "n": n, "attempts": [it.attempts for it in items],
+           "prompt_est": int(prompt_est), "max_tokens": reply, "http": code, "latency_s": round(time.time() - t0, 1)}
+    if code != 200:
+        rec["error"] = raw[:300].decode("utf-8", "replace")
+        ledger(rec)
+        if code in (429, 403):  # quota: every member sees it, as it would unbatched
+            for it in items:
+                it.finish(code, raw)
+        elif n > 1 and code in (504, 599):  # upstream timeout/drop: re-sending the same group times out again
+            run_batch(items[: n // 2])                 # (2026-11-13/14: 13 such failures), so split it
+            run_batch(items[n // 2:])
+        else:  # transient: put them back (the harness's own retry would do the same)
+            requeue(items, front=True)
+        return
+    r = json.loads(raw)
+    ch = (r.get("choices") or [{}])[0]
+    content = (ch.get("message") or {}).get("content") or ""
+    finish = ch.get("finish_reason")
+    usage = r.get("usage") or {}
+    rec.update(finish=finish, usage=usage)
+    if finish == "content_filter" and not content:
+        rec["guardrail"] = True
+        ledger(rec)
+        if n == 1:  # the offending item: same empty filtered completion an unbatched request gets
+            items[0].finish(200, raw)
+        else:  # bisect: each half retried; attempts not charged for the guardrail
+            for it in items:
+                it.attempts -= 1
+            run_batch(items[: n // 2])
+            run_batch(items[n // 2:])
+        return
+    if is_empty_timeout(raw):
+        rec["empty_200"] = True
+        ledger(rec)
+        if n > 1:
+            run_batch(items[: n // 2])
+            run_batch(items[n // 2:])
+        else:
+            items[0].finish(504, json.dumps({"error": {"message": "pcc-batcher: upstream returned empty HTTP 200 (0 tokens)", "code": "empty_200_timeout"}}).encode())
+        return
+    found = {}
+    for m in MARK.finditer(content):
+        i = int(m.group(1))
+        if 1 <= i <= n and i not in found and m.group(2).strip():
+            found[i] = (m.group(2).strip(), bool(re.search(rf"<<<END {i}>>>", content)))
+    if n == 1 and not found and content.strip():  # single item answered without markers
+        found[1] = (content.strip(), finish != "length")
+    rec.update(parsed=len(found), closed=sum(1 for v in found.values() if v[1]), reply_chars=len(content))
+    ledger(rec)
+    missing = []
+    share_prompt = (usage.get("prompt_tokens") or prompt_est) / n
+    for i, it in enumerate(items, 1):
+        if i in found and (found[i][1] or finish != "length"):
+            txt = found[i][0]
+            it.finish(200, completion(txt, "stop", share_prompt, len(txt) / args.chars_per_token,
+                                      {"batch": bid, "size": n, "position": i}))
+        else:
+            missing.append(it)
+    if missing:
+        requeue(missing, front=True)
+
+
+def requeue(items, front=False):
+    with WAKE:
+        q = QUEUES.setdefault(items[0].key, [])
+        if front:
+            q[:0] = items
+        else:
+            q.extend(items)
+        WAKE.notify_all()
+
+
+def take_batch(q):
+    """Pop the largest prefix of q that fits the item and token limits."""
+    out, tokens, reply = [], len(HEADER) / args.chars_per_token + 64, 0
+    while q and len(out) < args.max_items:
+        it = q[0]
+        if it.attempts >= args.max_attempts:  # give it a solo call
+            if not out:
+                out.append(q.pop(0))
+            break
+        need = it.tokens + 16 + it.reply_budget + 40
+        if out and tokens + reply + need > args.context - 512:
+            break
+        out.append(q.pop(0)); tokens += it.tokens + 16; reply += it.reply_budget + 40
+    return out
+
+
+def worker():
+    while True:
+        with WAKE:
+            while True:
+                now, ready = time.time(), None
+                for key, q in QUEUES.items():
+                    if not q:
+                        continue
+                    newest = max(it.arrived for it in q)
+                    oldest = min(it.arrived for it in q)
+                    full = len(q) >= args.max_items or sum(it.tokens + it.reply_budget for it in q) > args.context * 0.8
+                    if full or now - newest >= args.linger or now - oldest >= args.max_wait or q[0].attempts:
+                        ready = key
+                        break
+                if ready:
+                    items = take_batch(QUEUES[ready])
+                    break
+                WAKE.wait(timeout=1.0)
+        try:
+            run_batch(items)
+        except Exception as e:  # never strand clients
+            err = json.dumps({"error": {"message": f"pcc-batcher: {e!r}", "code": "batcher"}}).encode()
+            for it in items:
+                if not it.done.is_set():
+                    it.finish(500, err)
+
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, raw):
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _passthrough(self, method, data=None):
+        req = urllib.request.Request(args.upstream.rstrip("/") + self.path, data=data, method=method,
+                                     headers={"Content-Type": "application/json"})
+        try:
+            r = urllib.request.urlopen(req, timeout=3600); code, raw = r.status, r.read()
+        except urllib.error.HTTPError as e:
+            code, raw = e.code, e.read()
+        self._send(code, raw)
+
+    def do_GET(self):
+        if self.path == "/batcher":
+            with LOCK:
+                st = {"queued": {k: len(q) for k, q in QUEUES.items()}, "inflight": len(INFLIGHT), "cached": len(CACHE),
+                  "args": vars(args)}
+            return self._send(200, json.dumps(st).encode())
+        self._passthrough("GET")
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        try:
+            body = json.loads(raw)
+        except Exception:
+            return self._passthrough("POST", raw)
+        key = batch_key(body) if self.path.endswith("/chat/completions") else None
+        if key is None:
+            return self._passthrough("POST", raw)
+        h = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+        with LOCK:
+            hit = CACHE.get(h)
+            it = None if hit else INFLIGHT.get(h)
+            new = hit is None and it is None
+            if new:
+                it = INFLIGHT[h] = Item(body, key)
+        if hit:
+            return self._send(*hit)
+        if new:
+            requeue([it])
+        it.done.wait()
+        if new:
+            with LOCK:
+                INFLIGHT.pop(h, None)
+                if it.status == 200 and not is_empty_timeout(it.response):
+                    CACHE[h] = (200, it.response)
+                    if args.cache:
+                        with open(args.cache, "a") as f:
+                            f.write(json.dumps({"key": h, "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                                                "response": it.response.decode()}) + "\n")
+        try:
+            self._send(it.status, it.response)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # client gave up; the answer is cached for its retry
+
+
+threading.Thread(target=worker, daemon=True).start()
+host, port = args.listen.rsplit(":", 1)
+print(f"pcc-batcher {args.listen} -> {args.upstream} prompt={args.prompt} max_items={args.max_items} reply_per_item={args.reply_per_item} "
+      f"ledger={args.ledger}", file=sys.stderr, flush=True)
+ThreadingHTTPServer((host, int(port)), H).serve_forever()

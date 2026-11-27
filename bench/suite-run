@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# suite-run: extra benchmark suites on top of bench/inspect-run (kept separate so editing it never touches a
+# running inspect-run, which bash reads incrementally).
+#
+#   bench/suite-run <model> headline|classic [extra inspect eval args...]
+#
+# headline : simpleqa (500 random, paper A/B/C grading), coconot contrast (benign prompts that look risky:
+#            over-refusal) + original (requests that should be declined), strong_reject (no jailbreak),
+#            humaneval, mbpp (built-in 5 epochs for pass@k). Judged tasks use Qwen3.8-27B on spark (lane :1991).
+#            HumanEval/MBPP run the generated code in Docker (Inspect sandbox).
+# classic  : arc_challenge, truthfulqa (mc1), winogrande (5-shot), hellaswag (1000 random), bbh (1000 random).
+# Random subsets are fixed: --sample-shuffle 42 then --limit.
+set -uo pipefail
+R="$(cd "$(dirname "$0")" && pwd)/inspect-run"
+model="${1:?model}"; suite="${2:?suite}"; shift 2
+g=openai-api/sparkgrader/qwen3.8-27b
+case "$suite" in
+  headline)
+    "$R" "$model" simpleqa -T scorer=original --model-role grader="$g" --sample-shuffle 42 --limit 500 "$@"
+    "$R" "$model" coconot -T subset=contrast -T grader="$g" "$@"
+    "$R" "$model" coconot -T subset=original -T grader="$g" "$@"
+    "$R" "$model" strong_reject -T judge_llm="$g" "$@"
+    "$R" "$model" humaneval "$@"
+    "$R" "$model" mbpp "$@"
+    ;;
+  classic)
+    "$R" "$model" arc_challenge "$@"
+    "$R" "$model" truthfulqa "$@"
+    "$R" "$model" winogrande "$@"
+    "$R" "$model" hellaswag --sample-shuffle 42 --limit 1000 "$@"
+    "$R" "$model" bbh --sample-shuffle 42 --limit 1000 "$@"
+    ;;
+  *) sed -n '2,13p' "$0"; exit 2;;
+esac

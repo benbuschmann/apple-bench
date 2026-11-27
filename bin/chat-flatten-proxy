@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""chat-flatten-proxy: put a role-labelled transcript in front of a single-prompt backend (2026-11-19).
+
+shortcut-bridge (Cloud Pro via Shortcuts) takes one text prompt and joins chat messages without role labels. That is
+fine for one-question benchmarks, but in an agent loop (Terminal-Bench / Terminus-2) the model could not tell its own
+earlier replies from terminal output. This proxy rewrites any request with more than one non-system message into a
+single user message:
+
+    [SYSTEM] ... [USER] ... [ASSISTANT] ... [USER] ...  + "Write the assistant's next reply only."
+
+Single-turn requests pass through unchanged. Responses and status codes come back untouched.
+Usage: chat-flatten-proxy --listen 127.0.0.1:1984 --upstream http://127.0.0.1:1980
+"""
+import argparse, json, time, urllib.request, urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--listen", default="127.0.0.1:1984")
+ap.add_argument("--upstream", required=True)
+ap.add_argument("--log", help="JSONL: one line per request (time, status, latency, prompt size)")
+args = ap.parse_args()
+
+
+def text_of(c):
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        return "\n".join(p.get("text", "") for p in c if isinstance(p, dict))
+    return "" if c is None else str(c)
+
+
+def flatten(body):
+    msgs = body.get("messages", [])
+    turns = [m for m in msgs if m.get("role") != "system"]
+    if len(turns) <= 1:
+        return body
+    parts = [f"[{m.get('role', 'user').upper()}]\n{text_of(m.get('content'))}" for m in msgs]
+    prompt = ("Below is a conversation between a user and an AI assistant, with each message labelled by role.\n\n"
+              + "\n\n".join(parts)
+              + "\n\n[ASSISTANT]\n(Write the assistant's next reply only, in exactly the format the conversation requires. "
+                "Do not repeat the labels.)")
+    return {**body, "messages": [{"role": "user", "content": prompt}]}
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _relay(self, method, data=None):
+        t0 = time.time()
+        hdrs = {"content-type": "application/json"}
+        if self.headers.get("Authorization"):
+            hdrs["Authorization"] = self.headers["Authorization"]
+        req = urllib.request.Request(args.upstream.rstrip("/") + self.path, data=data, method=method, headers=hdrs)
+        try:
+            r = urllib.request.urlopen(req, timeout=3600); code, raw = r.status, r.read()
+        except urllib.error.HTTPError as e:
+            code, raw = e.code, e.read()
+        except Exception as e:
+            code, raw = 502, json.dumps({"error": {"message": f"chat-flatten-proxy: {e!r}"}}).encode()
+        if args.log and method == "POST":
+            with open(args.log, "a") as f:
+                f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "http": code,
+                                    "latency_s": round(time.time() - t0, 2), "prompt_chars": len(data or b"")}) + "\n")
+        self.send_response(code); self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
+
+    def do_GET(self):
+        self._relay("GET")
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        if self.path.rstrip("/").endswith("/chat/completions"):
+            body = flatten(body)
+            body.pop("stream", None)
+        self._relay("POST", json.dumps(body).encode())
+
+
+host, port = args.listen.rsplit(":", 1)
+print(f"chat-flatten-proxy {args.listen} -> {args.upstream}", flush=True)
+ThreadingHTTPServer((host, int(port)), H).serve_forever()

@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# fm-server: manage the single `fm serve` backend that the apple-* omp profiles talk to.
+#
+#   fm-server start [--terminal]   start fm serve on 127.0.0.1:$FM_PORT (default 1976)
+#   fm-server stop                 stop it
+#   fm-server status               print /health JSON (model availability + PCC quota)
+#   fm-server require <model>      exit 0 only if <model> (system|pcc) is available right now
+#   fm-server fingerprint          print OS build + fm/model identity (for results metadata)
+#
+# Why --terminal: PCC refuses requests unless fm runs in a process Terminal.app is responsible for
+# ("Private Cloud Compute is not available in this context. Please use the Terminal app."). Processes
+# started by agent tools (Claude Code, omp, cron) don't qualify even when they sit under Terminal, so
+# --terminal opens a Terminal window via AppleScript and runs fm serve there. The on-device model works
+# from any context. One server can serve both models; the omp profiles pin which one a session uses.
+set -euo pipefail
+PORT="${FM_PORT:-1976}"
+HOST=127.0.0.1
+BASE="http://$HOST:$PORT"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/apple-bench"
+LOG="$STATE_DIR/fm-serve-$PORT.log"
+mkdir -p "$STATE_DIR"
+
+PROXY_PORT="${FM_PROXY_PORT:-1977}"
+# FM_PROXY_BIND=0.0.0.0 exposes the proxy on the LAN (e.g. the M1 Max serving AFM 3 Core to this Mac).
+# fm serve itself always stays on 127.0.0.1. The proxy has no auth: use only on a trusted network.
+PROXY_BIND="${FM_PROXY_BIND:-$HOST}"
+PROXY="http://$HOST:$PROXY_PORT"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+AUDIT="${FM_AUDIT_LOG:-$ROOT/results/fm-audit.jsonl}"
+
+health() { curl -sf --max-time 3 "$BASE/health"; }
+proxy_health() { curl -sf --max-time 3 "$PROXY/health"; }
+
+wait_up() {
+  for _ in $(seq 1 60); do health >/dev/null 2>&1 && return 0; sleep 0.5; done
+  echo "fm serve did not come up on $BASE (log: $LOG)" >&2; return 1
+}
+
+PCC_PORT="${FM_PCC_PORT:-1979}"
+PCC_BASE="http://$HOST:$PCC_PORT"
+pcc_health() { curl -sf --max-time 3 "$PCC_BASE/health"; }
+
+start_proxy() {
+  proxy_health >/dev/null 2>&1 && return 0
+  mkdir -p "$(dirname "$AUDIT")"
+  local pcc_args=()
+  pcc_health >/dev/null 2>&1 && pcc_args=(--pcc-upstream "$PCC_BASE")
+  nohup "$ROOT/bin/fm-proxy" --listen "$PROXY_BIND:$PROXY_PORT" --upstream "$BASE" ${pcc_args[@]+"${pcc_args[@]}"} --log "$AUDIT" \
+    --slim-tools "$ROOT/omp/slim-tools.json" \
+    >"$STATE_DIR/fm-proxy-$PROXY_PORT.log" 2>&1 &
+  for _ in $(seq 1 20); do proxy_health >/dev/null 2>&1 && { echo "fm-proxy up on $PROXY (audit: $AUDIT)"; return 0; }; sleep 0.25; done
+  echo "fm-proxy failed to start" >&2; return 1
+}
+
+cmd="${1:-status}"; shift || true
+case "$cmd" in
+  start)
+    # On-device server: always detached (nohup). A Terminal-owned server is deprioritised whenever Terminal
+    # isn't frontmost (measured 2026-11-09: 1.7 tok/s vs 40 tok/s detached).
+    if health >/dev/null 2>&1; then
+      echo "fm serve (on-device) already running on $BASE"
+    else
+      nohup fm serve --host "$HOST" --port "$PORT" >"$LOG" 2>&1 &
+      wait_up && echo "fm serve (on-device) up on $BASE"
+    fi
+    # PCC server: only PCC needs a Terminal-owned process, so --terminal starts a second fm serve in a
+    # Terminal window on $PCC_PORT and the proxy routes `pcc` there.
+    if [[ "${1:-}" == "--terminal" ]] && ! pcc_health >/dev/null 2>&1; then
+      osascript -e "tell application \"Terminal\" to do script \"exec fm serve --host $HOST --port $PCC_PORT 2>&1 | tee '$STATE_DIR/fm-serve-$PCC_PORT.log'\"" >/dev/null
+      for _ in $(seq 1 60); do pcc_health >/dev/null 2>&1 && break; sleep 0.5; done
+      pcc_health >/dev/null 2>&1 && echo "fm serve (PCC, Terminal-owned) up on $PCC_BASE" || echo "PCC server failed to start" >&2
+    fi
+    start_proxy; proxy_health; echo
+    ;;
+  stop)
+    pkill -f "fm-proxy --listen $PROXY_BIND:$PROXY_PORT" && echo "proxy stopped" || echo "proxy not running"
+    pkill -f "fm serve.*--port $PORT" && echo "fm serve (on-device) stopped" || echo "fm serve (on-device) not running"
+    pkill -f "fm serve.*--port $PCC_PORT" && echo "fm serve (PCC) stopped" || true
+    ;;
+  status)
+    health || { echo "fm serve not running on $BASE"; exit 1; }; echo
+    proxy_health >/dev/null && echo "fm-proxy up on $PROXY" || { echo "fm-proxy NOT running (bin/fm-server start)"; exit 1; }
+    ;;
+  require)
+    model="${1:?usage: fm-server require system|pcc}"
+    j="$(proxy_health)" || { echo "fm serve/fm-proxy not running ($PROXY); run: bin/fm-server start$( [[ $model == pcc ]] && echo ' --terminal')" >&2; exit 1; }
+    python3 -c '
+import json,sys
+d=json.loads(sys.argv[1]); m=sys.argv[2]
+e=[x for x in d.get("models",[]) if x.get("name")==m]
+if not e: sys.exit(f"model {m!r} not served")
+e=e[0]
+if not e.get("available"): sys.exit("model %r unavailable: %s" % (m, e.get("reason")))
+q=e.get("quota") or {}
+if q.get("limit_reached"): sys.exit("PCC quota limit reached")
+if q.get("approaching_limit"): print("warning: PCC quota approaching limit", file=sys.stderr)
+' "$j" "$model"
+    ;;
+  fingerprint)
+    python3 - "$BASE" <<'PY'
+import json, platform, subprocess, sys, urllib.request, re
+base = sys.argv[1]
+def sh(*a):
+    try: return re.sub(r"\x1b\[[0-9;]*m", "", subprocess.run(a, capture_output=True, text=True, timeout=30).stdout).strip()
+    except Exception as e: return f"error: {e}"
+out = {
+  "os_version": sh("sw_vers", "-productVersion"),
+  "os_build": sh("sw_vers", "-buildVersion"),
+  "hw_model": sh("sysctl", "-n", "hw.model"),
+  "chip": sh("sysctl", "-n", "machdep.cpu.brand_string"),
+  "fm_models": sh("fm", "models"),
+  "fm_binary_sha256": sh("shasum", "-a", "256", "/usr/bin/fm").split(" ")[0],
+}
+try: out["health"] = json.load(urllib.request.urlopen(base + "/health", timeout=3))
+except Exception as e: out["health"] = f"unreachable: {e}"
+print(json.dumps(out, indent=2))
+PY
+    ;;
+  *) sed -n '2,12p' "$0"; exit 2;;
+esac

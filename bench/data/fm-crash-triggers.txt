@@ -1,0 +1,6 @@
+# Prompts (substrings of the last user message) that send TGOnDeviceInferenceProviderService into a runaway
+# memory leak on AFM 3 Core Advanced, macOS 27.2 (26B123): it grows ~1 GB/s to ~190 GB until macOS kills it,
+# and hanging up does not stop it. fm-proxy answers these with an empty finish_reason "length" reply (scored
+# as a failure) instead of forwarding them. Full requests: knowledge/findings/repro/fm-crash-customerinfo.json
+I need to update my user information in the CustomerInfo database. My user ID is 12345
+Can you help me plan a trip? I want to start by finding a vegan restaurant in San Francisco, CA that operates until at least 22:00

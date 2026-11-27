@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""pro-pool: one Cloud Pro endpoint backed by several Macs, each with its own daily limit (2026-11-21).
+
+Cloud Pro on macOS 27.2.1 and 27.3 behaves like the same model (MMLU-Pro: same answer on 270/300 questions, same
+wrong letter on 23/33 shared misses), so their daily allowances are pooled. Each upstream is a throttle lane in front
+of a shortcut-bridge. Requests go round-robin to the upstreams that are open. A limit reply from an upstream (429, or a
+non-200 in < 2 s = Shortcuts' instant "can't be completed") marks it closed and the request is retried on the next
+open one. A closed upstream gets another real request after its cool-down (20, 40, 80, then every 120 min; a success
+reopens it). When every upstream is closed the client gets a 429 at once, so queue scripts back off as before.
+Slow failures (guardrail 500s, timeouts) and content_filter refusals are passed through untouched.
+
+Log (stderr): throttle-proxy format "HH:MM:SS POST <path> <code> <secs>s", so pro-queue limit detection works as is,
+plus one JSONL line per upstream attempt to --ledger (which Mac answered: tag, OS build, status, latency).
+GET /status lists each upstream; GET /reopen/<tag> reopens one (pro-queue calls it after a successful probe).
+Usage: pro-pool --listen 127.0.0.1:2995 --upstream pro273=http://127.0.0.1:2998 --upstream pro272=http://127.0.0.1:1998
+"""
+import argparse, itertools, json, re, sys, threading, time, urllib.error, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--listen", default="127.0.0.1:2995")
+ap.add_argument("--upstream", action="append", required=True, help="tag=url, in order of preference")
+ap.add_argument("--ledger", help="JSONL: one line per upstream attempt")
+ap.add_argument("--timeout", type=float, default=3600)
+args = ap.parse_args()
+
+COOLDOWN = [1200, 2400, 4800, 7200]
+LIMIT_TEXT = re.compile(r"request can(\\u2019|\u2019|')t be completed")  # body is JSON: the quote may be escaped
+UP = []
+for spec in args.upstream:
+    tag, url = spec.split("=", 1)
+    UP.append({"tag": tag, "url": url.rstrip("/"), "closed_until": 0.0, "fails": 0})
+LOCK = threading.Lock()
+RR = itertools.count()
+
+
+def log(code, secs, path="/v1/chat/completions"):
+    print(f"{time.strftime('%H:%M:%S')} POST {path} {code} {secs:.1f}s", file=sys.stderr, flush=True)
+
+
+def ledger(**kw):
+    if args.ledger:
+        with LOCK, open(args.ledger, "a") as f:
+            f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), **kw}) + "\n")
+
+
+def open_upstreams():
+    now = time.time()
+    with LOCK:
+        live = [u for u in UP if u["closed_until"] <= now]
+        if not live:
+            return []
+        k = next(RR) % len(live)
+        return live[k:] + live[:k]
+
+
+def call(u, path, data, headers):
+    req = urllib.request.Request(u["url"] + path, data=data, method="POST", headers=headers)
+    try:
+        r = urllib.request.urlopen(req, timeout=args.timeout)
+        return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except Exception as e:
+        return 502, json.dumps({"error": {"message": f"pro-pool: {e!r}"}}).encode()
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, raw):
+        self.send_response(code)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        if self.path.rstrip("/") == "/status":
+            now = time.time()
+            return self._send(200, json.dumps([{"tag": u["tag"], "open": u["closed_until"] <= now,
+                                                "reopens_in_s": max(0, round(u["closed_until"] - now))} for u in UP]).encode())
+        if self.path.startswith("/reopen/"):  # a queue probe got a 200 straight from this Mac's bridge
+            tag = self.path.split("/")[2]
+            with LOCK:
+                for u in UP:
+                    if u["tag"] == tag:
+                        u["closed_until"], u["fails"] = 0.0, 0
+            print(f"{time.strftime('%H:%M:%S')} {tag} reopened by probe", file=sys.stderr, flush=True)
+            return self._send(200, b'{"ok": true}')
+        self._send(200, json.dumps({"object": "list", "data": [{"id": "pcc", "object": "model"}]}).encode())
+
+    def do_POST(self):
+        data = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        headers = {"content-type": "application/json"}
+        t0 = time.time()
+        for u in open_upstreams():
+            t1 = time.time()
+            code, raw = call(u, self.path, data, headers)
+            dt = time.time() - t1
+            # 2026-11-22: behind a throttle lane the latency includes the lane's 30-120 s gap, so an instant refusal
+            # looked slow (MBPP sent 43 requests into 27.2.1's limit). Also match Shortcuts' refusal text.
+            limit = code == 429 or (code != 200 and (dt < 2 or bool(LIMIT_TEXT.search(raw.decode("utf-8", "replace")))))
+            ledger(tag=u["tag"], http=code, latency_s=round(dt, 2), limit=limit)
+            if not limit:
+                with LOCK:
+                    if code == 200:
+                        u["fails"] = 0
+                log(code, time.time() - t0, self.path)
+                return self._send(code, raw)
+            with LOCK:
+                w = COOLDOWN[min(u["fails"], len(COOLDOWN) - 1)]
+                u["fails"] += 1
+                u["closed_until"] = time.time() + w
+            print(f"{time.strftime('%H:%M:%S')} {u['tag']} limited ({code} in {dt:.1f}s); closed for {w}s",
+                  file=sys.stderr, flush=True)
+        log(429, time.time() - t0, self.path)
+        self._send(429, json.dumps({"error": {"message": "pro-pool: every upstream is at its limit"}}).encode())
+
+
+host, port = args.listen.rsplit(":", 1)
+print(f"pro-pool {args.listen} -> " + ", ".join(f"{u['tag']}={u['url']}" for u in UP), file=sys.stderr, flush=True)
+ThreadingHTTPServer((host, int(port)), H).serve_forever()

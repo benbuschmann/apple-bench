@@ -1,0 +1,13 @@
+[project]
+name = "apple-bench"
+version = "0.1.0"
+description = "Benchmarks for Apple Foundation Models via fm serve"
+requires-python = ">=3.11"
+dependencies = [
+  "inspect-ai",
+  "inspect-evals[ifeval,math,bfcl]",
+  "instruction_following_eval @ git+https://github.com/josejg/instruction_following_eval",
+  "openai",
+  # inspect-ai 0.3.288 imports acp.helpers, which agent-client-protocol 1.0.0 removed.
+  "agent-client-protocol<1",
+]

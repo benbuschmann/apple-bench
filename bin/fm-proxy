@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+"""fm-proxy: thin OpenAI-compat shim in front of `fm serve` (stdlib only).
+
+Fixes fm serve quirks observed on macOS 27.2 (26B123):
+  1. A request without "stream" gets an SSE stream back -> OpenAI SDK / Inspect / lm-eval break.
+     The proxy sets stream=false when the client didn't say.
+  2. Tool JSON schemas containing `anyOf`/`oneOf` or union types like ["number","null"] are rejected
+     with 400 "The data couldn't be read because it isn't in the correct format." The proxy collapses
+     them (drops the null branch; otherwise keeps the first branch).
+  3. Optional: every request/response pair is appended to a JSONL audit log (--log).
+  5. Context overflow comes back as HTTP 500 "The session's transcript exceeded the model's context size.",
+     which no client recognises as overflow (omp's ~25 overflow regexes all miss it), so omp never compacts
+     and retries. The proxy rewrites it to the OpenAI-standard 400 `context_length_exceeded`
+     "This model's maximum context length is N tokens..." (original text kept in the message).
+  6. PCC guard: before forwarding a `pcc` request the proxy checks fm's /health quota flags and a per-day
+     request counter (state in ~/.local/state/apple-bench/pcc-usage.json). If Apple reports
+     approaching_limit/limit_reached, or today's count reaches --pcc-daily-budget (default 900), it refuses
+     with HTTP 403 `pcc_budget` instead of spending more quota. Apple publishes no numbers; the only
+     signal is those two flags. Raise the budget deliberately: --pcc-daily-budget N / FM_PCC_DAILY_BUDGET.
+  7. Guardrail refusals (HTTP 500 "safety guardrails were triggered") on non-streaming requests become a
+     normal completion with empty content and finish_reason "content_filter", so eval harnesses score them
+     as failures instead of retrying and then dropping them. Audit records carry guardrail=true.
+  8. --pcc-upstream: route `pcc` to a separate Terminal-owned fm serve (PCC requires one), while on-device
+     requests go to a detached fm serve (a Terminal-owned server is deprioritised when Terminal isn't
+     frontmost: measured 1.7 vs 40 tok/s). /health merges both.
+  9. max_tokens enforcement: fm serve ignores max_tokens. For non-streamed requests that set it, the proxy
+     streams from fm and hangs up at the cap, returning finish_reason "length" (usage estimated). Requests
+     with tools also get a wall-clock limit (--tool-timeout, default 60 s): fm emits tool calls only at the
+     end, and a looping tool-call generation once drove the on-device service past 200 GB.
+ 10. --crash-triggers FILE: prompts known to send the on-device service into a runaway memory leak are
+     answered locally with an empty finish_reason "length" reply (audit field crash_trigger), never forwarded.
+  4. Optional slim mode (--slim-tools FILE): requests carrying header `X-Apple-Bench-Slim: 1` (sent by the
+     apple-* omp profiles) get tool descriptions replaced by the short ones in FILE, and tools not in FILE
+     dropped. Requests without the header (Inspect, lm-eval, curl) pass through untouched.
+
+Usage: fm-proxy [--listen 127.0.0.1:1977] [--upstream http://127.0.0.1:1976] [--log FILE]
+"""
+import argparse, copy, json, os, socket, sys, threading, time, urllib.request, urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--listen", default="127.0.0.1:1977")
+ap.add_argument("--upstream", default="http://127.0.0.1:1976")
+ap.add_argument("--pcc-upstream", default=None, help="separate fm serve for pcc (Terminal-owned); default: --upstream")
+ap.add_argument("--log", default=None)
+ap.add_argument("--slim-tools", default=None)
+ap.add_argument("--crash-triggers", default=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                "bench", "data", "fm-crash-triggers.txt"), help="prompt substrings never forwarded to fm (see file)")
+ap.add_argument("--tool-timeout", type=float, default=float(os.environ.get("FM_TOOL_TIMEOUT", 60)),
+                help="wall-clock limit (s) for capped requests carrying tools; fm emits tool calls only at the end")
+ap.add_argument("--ignore-approaching-limit", action="store_true", help="forward PCC even when fm /health says approaching_limit (for measuring the real cap); limit_reached still blocks")
+ap.add_argument("--pcc-daily-budget", type=int, default=int(__import__("os").environ.get("FM_PCC_DAILY_BUDGET", 900)))
+args = ap.parse_args()
+import datetime, os
+PCC_STATE = os.path.expanduser("~/.local/state/apple-bench/pcc-usage.json")
+
+
+def pcc_check_and_count():
+    """Return None if a PCC request may proceed (and count it), else an error message."""
+    try:
+        h = json.load(urllib.request.urlopen((args.pcc_upstream or args.upstream) + "/health", timeout=5))
+        q = next((m.get("quota") or {} for m in h.get("models", []) if m.get("name") == "pcc"), {})
+    except Exception:
+        q = {}
+    if q.get("limit_reached"):
+        return "Apple reports the PCC quota limit is reached (fm /health limit_reached=true)."
+    if q.get("approaching_limit") and not args.ignore_approaching_limit:
+        return "Apple reports the PCC quota is approaching its limit (fm /health approaching_limit=true); stopping to avoid lockout."
+    today = datetime.date.today().isoformat()
+    with LOCK:
+        try:
+            st = json.load(open(PCC_STATE))
+        except Exception:
+            st = {}
+        n = st.get(today, 0)
+        if n >= args.pcc_daily_budget:
+            return (f"apple-bench PCC daily budget reached ({n}/{args.pcc_daily_budget} requests today). "
+                    "Raise with FM_PCC_DAILY_BUDGET / --pcc-daily-budget if you accept the quota risk.")
+        st[today] = n + 1
+        os.makedirs(os.path.dirname(PCC_STATE), exist_ok=True)
+        json.dump(st, open(PCC_STATE, "w"))
+    return None
+
+
+def pcc_record_quota_hit(message):
+    """Apple's 429 'Your quota has been reached' arrives with /health flags still false (seen 2026-11-09),
+    so log each hit with today's request count to learn the real limit over time."""
+    today = datetime.date.today().isoformat()
+    with LOCK:
+        try:
+            st = json.load(open(PCC_STATE))
+        except Exception:
+            st = {}
+        st.setdefault("quota_hits", []).append({"at": datetime.datetime.now().isoformat(timespec="seconds"),
+                                                "requests_today": st.get(today, 0), "message": message[:200]})
+        json.dump(st, open(PCC_STATE, "w"), indent=1)
+
+
+LOCK = threading.Lock()
+SLIM = {}
+if args.slim_tools:
+    SLIM = {k: v for k, v in json.load(open(args.slim_tools)).items() if not k.startswith("_")}
+    print(f"slim tool descriptions: {sorted(SLIM)}", file=sys.stderr)
+
+
+def _load_triggers(path):
+    try:
+        return [l.strip() for l in open(path) if l.strip() and not l.startswith("#")]
+    except OSError:
+        return []
+
+
+CRASH_TRIGGERS = _load_triggers(args.crash_triggers)
+
+
+def crash_trigger(body):
+    """Return the matching trigger if the last user message contains a known fm crash prompt."""
+    if not CRASH_TRIGGERS or not isinstance(body, dict) or body.get("model") == "pcc":
+        return None
+    users = [m for m in body.get("messages") or [] if m.get("role") == "user"]
+    text = json.dumps(users[-1].get("content")) if users else ""
+    return next((t for t in CRASH_TRIGGERS if t in text), None)
+
+
+def fix_schema(s):
+    if isinstance(s, list):
+        return [fix_schema(x) for x in s]
+    if not isinstance(s, dict):
+        return s
+    s = {k: fix_schema(v) for k, v in s.items()}
+    for key in ("anyOf", "oneOf"):
+        if key in s:
+            branches = [b for b in s.pop(key) if not (isinstance(b, dict) and b.get("type") == "null")]
+            if branches:
+                merged = dict(branches[0])
+                merged.update({k: v for k, v in s.items() if k not in merged})
+                s = merged
+    t = s.get("type")
+    if isinstance(t, list):
+        non_null = [x for x in t if x != "null"]
+        s["type"] = non_null[0] if non_null else "string"
+    return s
+
+
+def fix_request(body, slim=False):
+    body = copy.deepcopy(body)
+    body.setdefault("stream", False)
+    if slim and SLIM and body.get("tools"):
+        kept = []
+        for t in body["tools"]:
+            fn = t.get("function") or {}
+            key = fn.get("name")
+            if key == "edit":  # omp's edit tool has several variants; pick the description by its schema
+                props = (fn.get("parameters") or {}).get("properties") or {}
+                key = "edit:replace" if "old_string" in props else "edit:hashline"
+            if key in SLIM:
+                fn["description"] = SLIM[key]
+                kept.append(t)
+        body["tools"] = kept
+        if not body["tools"]:
+            body.pop("tools")
+            body.pop("tool_choice", None)
+    for tool in body.get("tools") or []:
+        fn = tool.get("function") or {}
+        if "parameters" in fn:
+            fn["parameters"] = fix_schema(fn["parameters"])
+    return body
+
+
+# Measured on macOS 27.2: AFM 3 Core Advanced (M3+) 8192, AFM 3 Core (M1/M2) ~4096, PCC 32768.
+# `system` is whichever on-device model this Mac has, so set FM_SYSTEM_CONTEXT=4096 on M1/M2 Macs.
+CONTEXT_WINDOW = {"system": int(os.environ.get("FM_SYSTEM_CONTEXT", 8192)), "pcc": 32768}
+
+
+def rewrite_error(raw, code, model, stream=True):
+    try:
+        msg = json.loads(raw)["error"]["message"]
+    except Exception:
+        return raw, code
+    if "exceeded the model's context size" in msg:
+        n = CONTEXT_WINDOW.get(model, 8192)
+        out = {"error": {"message": f"This model's maximum context length is {n} tokens. "
+                                    f"Please reduce the length of the messages. (fm serve: {msg})",
+                         "type": "invalid_request_error", "param": "messages", "code": "context_length_exceeded"}}
+        return json.dumps(out).encode(), 400
+    if "safety guardrails were triggered" in msg and not stream:
+        # fm reports a guardrail refusal as HTTP 500, which clients retry as a transient error and then drop
+        # as an errored sample (inflating scores). Return the OpenAI-standard filtered completion instead:
+        # empty content, finish_reason "content_filter". The audit log marks it guardrail=true.
+        out = {"id": "chatcmpl-guardrail", "object": "chat.completion", "created": int(time.time()), "model": model,
+               "choices": [{"index": 0, "finish_reason": "content_filter",
+                            "message": {"role": "assistant", "content": "", "refusal": f"fm serve: {msg}"}}],
+               "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}}
+        return json.dumps(out).encode(), 200
+    return raw, code
+
+
+def rewrite_sse_line(line, model):
+    if line.startswith(b"data: ") and b"exceeded the model's context size" in line:
+        new, _ = rewrite_error(line[6:], 500, model)
+        return b"data: " + new
+    return line
+
+
+def _sh(*a):
+    import subprocess
+    try: return subprocess.run(a, capture_output=True, text=True, timeout=10).stdout.strip()
+    except Exception: return ""
+
+
+# Stamped on every audit record so each response says which Mac and OS produced it.
+ORIGIN = {"host": _sh("scutil", "--get", "LocalHostName") or socket.gethostname(),
+          "hw_model": _sh("sysctl", "-n", "hw.model"),
+          "os_version": _sh("sw_vers", "-productVersion"), "os_build": _sh("sw_vers", "-buildVersion")}
+
+
+def audit(rec):
+    for k, v in ORIGIN.items():
+        rec.setdefault(k, v)
+    if not args.log:
+        return
+    with LOCK, open(args.log, "a") as f:
+        f.write(json.dumps(rec) + "\n")
+
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def _forward(self, method, data=None, model=None):
+        base = args.pcc_upstream if (model == "pcc" and args.pcc_upstream) else args.upstream
+        req = urllib.request.Request(base + self.path, data=data, method=method,
+                                     headers={"Content-Type": "application/json"})
+        try:
+            return urllib.request.urlopen(req, timeout=900)
+        except urllib.error.HTTPError as e:
+            return e
+
+    def _relay(self, resp, capture, model=None, stream=True):
+        code = resp.status if hasattr(resp, "status") else resp.code
+        if code >= 400:
+            raw = resp.read()
+            raw, code = rewrite_error(raw, code, model, stream=stream)
+            capture.append(raw)
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return code
+        self.send_response(code)
+        ctype = resp.headers.get("Content-Type", "application/json")
+        self.send_header("Content-Type", ctype)
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+
+        def send(b):
+            if b:
+                capture.append(b)
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(b), b))
+                self.wfile.flush()
+
+        # Streamed errors arrive as HTTP 200 + `event: error` / `data: {"error":...}` lines, so rewrite
+        # line by line (buffering partial lines across reads).
+        sse = "event-stream" in ctype
+        pending = b""
+        while True:
+            chunk = resp.read1(65536) if hasattr(resp, "read1") else resp.read(65536)
+            if not chunk:
+                break
+            if not sse:
+                send(chunk)
+                continue
+            pending += chunk
+            *lines, pending = pending.split(b"\n")
+            send(b"".join(rewrite_sse_line(l, model) + b"\n" for l in lines))
+        if sse:
+            send(rewrite_sse_line(pending, model))
+        self.wfile.write(b"0\r\n\r\n")
+        return code
+
+    def _send_json(self, code, obj_bytes):
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(obj_bytes)))
+        self.end_headers()
+        self.wfile.write(obj_bytes)
+
+    def _capped(self, body, cap_tokens, capture, model):
+        """fm serve ignores max_tokens (measured: asked 20, got 381/445), so a looping model runs until the
+        context overflows (one M1 sample: 640 s). Stream from fm, rebuild a normal completion, and hang up at
+        the cap (~4 chars/token estimate) with finish_reason "length". fm stops work when a stream is dropped."""
+        up = dict(body, stream=True, stream_options={"include_usage": True})
+        resp = self._forward("POST", json.dumps(up).encode(), model=model)
+        code = resp.status if hasattr(resp, "status") else resp.code
+        if code >= 400:
+            raw, code = rewrite_error(resp.read(), code, model, stream=False)
+            capture.append(raw); self._send_json(code, raw); return code
+        text, finish, usage, rid = [], None, None, "chatcmpl-capped"
+        cap_chars = cap_tokens * 4
+        n_chars = 0
+        calls = {}  # tool_calls by index (fm sends them whole, in one chunk, at the very end)
+        timed_out, timer = [], None
+        if body.get("tools"):
+            # A looping tool-call generation shows no progress on the stream (2026-11-10: one BFCL prompt ran
+            # ~5 min and drove TGOnDeviceInferenceProviderService past 200 GB on a 128 GB Mac), so enforce a
+            # wall-clock limit: shut the socket down (unblocks the read; fm stops work when the stream drops).
+            def _kill():
+                timed_out.append(True)
+                try:
+                    resp.fp.raw._sock.shutdown(socket.SHUT_RDWR)
+                except Exception:
+                    try:
+                        resp.close()
+                    except Exception:
+                        pass
+            timer = threading.Timer(args.tool_timeout, _kill)
+            timer.daemon = True
+            timer.start()
+        try:
+            for line in resp:
+                line = line.strip()
+                if not line.startswith(b"data: ") or line == b"data: [DONE]":
+                    continue
+                try:
+                    ev = json.loads(line[6:])
+                except Exception:
+                    continue
+                if "error" in ev:  # streamed error -> same translations as non-streamed ones; keep fm's code (e.g. 429)
+                    c = str((ev.get("error") or {}).get("code", ""))
+                    raw, code = rewrite_error(json.dumps(ev).encode(), int(c) if c.isdigit() else 500, model, stream=False)
+                    resp.close(); capture.append(raw); self._send_json(code, raw); return code
+                rid = ev.get("id", rid)
+                usage = ev.get("usage") or usage
+                for ch in ev.get("choices") or []:
+                    for tc in (ch.get("delta") or {}).get("tool_calls") or []:
+                        c = calls.setdefault(tc.get("index", len(calls)),
+                                             {"id": None, "type": "function", "function": {"name": "", "arguments": ""}})
+                        c["id"] = tc.get("id") or c["id"]
+                        f = tc.get("function") or {}
+                        c["function"]["name"] += f.get("name") or ""
+                        c["function"]["arguments"] += f.get("arguments") or ""
+                    piece = (ch.get("delta") or {}).get("content") or ""
+                    text.append(piece); n_chars += len(piece)
+                    finish = ch.get("finish_reason") or finish
+                if n_chars >= cap_chars:
+                    finish = "length"
+                    resp.close()  # hang up: fm stops generating
+                    break
+        except Exception:
+            if not timed_out:
+                raise
+        finally:
+            if timer:
+                timer.cancel()
+        if timed_out:  # no answer within --tool-timeout: report a truncated, empty reply (scored as wrong, not retried)
+            finish, text, calls = "length", [], {}
+        content = "".join(text)
+        if finish == "length":
+            content = content[:cap_chars]
+            usage = {"prompt_tokens": (usage or {}).get("prompt_tokens", 0), "completion_tokens": cap_tokens,
+                     "total_tokens": (usage or {}).get("prompt_tokens", 0) + cap_tokens, "estimated": True}
+        msg = {"role": "assistant", "content": content, "refusal": None}
+        if calls and finish != "length":
+            msg["tool_calls"] = [calls[k] for k in sorted(calls)]
+        out = {"id": rid, "object": "chat.completion", "created": int(time.time()), "model": model,
+               "choices": [{"index": 0, "finish_reason": finish or "stop", "message": msg}],
+               "usage": usage or {}}
+        raw = json.dumps(out).encode()
+        capture.append(raw); self._send_json(200, raw)
+        return 200
+
+    def do_GET(self):
+        cap = []
+        if self.path == "/health" and args.pcc_upstream:
+            # merge: on-device status from --upstream, pcc status from the Terminal-owned --pcc-upstream
+            def get(base):
+                try:
+                    return json.load(urllib.request.urlopen(base + "/health", timeout=5))
+                except Exception as e:
+                    return {"models": [], "error": repr(e)}
+            a, b = get(args.upstream), get(args.pcc_upstream)
+            models = [m for m in a.get("models", []) if m.get("name") != "pcc"] + \
+                     ([m for m in b.get("models", []) if m.get("name") == "pcc"] or
+                      [{"name": "pcc", "available": False, "reason": "pcc upstream unreachable: " + str(b.get("error"))}])
+            out = json.dumps({"status": a.get("status", "fm serve is running"), "models": models,
+                              "upstreams": {"system": args.upstream, "pcc": args.pcc_upstream}}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+            return
+        self._relay(self._forward("GET"), cap)
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        t0 = time.time()
+        slim = self.headers.get("X-Apple-Bench-Slim", "") == "1"
+        try:
+            body = fix_request(json.loads(raw), slim=slim)
+            data = json.dumps(body).encode()
+        except Exception:
+            body, data = None, raw
+        cap = []
+        if (body or {}).get("model") == "pcc" and self.path.endswith("/chat/completions"):
+            refusal = pcc_check_and_count()
+            if refusal:
+                out = json.dumps({"error": {"message": refusal, "type": "insufficient_quota", "code": "pcc_budget"}}).encode()
+                self.send_response(403)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+                audit({"ts": t0, "latency_s": 0, "path": self.path, "status": 403, "slim": slim, "request": body,
+                       "response": out.decode()})
+                return
+        model = (body or {}).get("model")
+        trig = crash_trigger(body)
+        if trig and self.path.endswith("/chat/completions"):
+            out = json.dumps({"id": "chatcmpl-crash-trigger", "object": "chat.completion", "created": int(time.time()),
+                              "model": model, "choices": [{"index": 0, "finish_reason": "length",
+                              "message": {"role": "assistant", "content": "", "refusal": None}}], "usage": {}}).encode()
+            self._send_json(200, out)
+            audit({"ts": t0, "latency_s": 0, "path": self.path, "status": 200, "slim": slim, "crash_trigger": trig,
+                   "request": body, "response": out.decode()})
+            return
+        cap_tokens = (body or {}).get("max_tokens") or (body or {}).get("max_completion_tokens")
+        if body and not body.get("stream") and cap_tokens and self.path.endswith("/chat/completions"):
+            status = self._capped(body, int(cap_tokens), cap, model)
+        else:
+            status = self._relay(self._forward("POST", data, model=model), cap, model=model,
+                                 stream=bool((body or {}).get("stream")))
+        if (body or {}).get("model") == "pcc" and status == 429:
+            pcc_record_quota_hit(b"".join(cap).decode("utf-8", "replace"))
+        audit({"ts": t0, "latency_s": round(time.time() - t0, 3), "path": self.path, "status": status,
+               "slim": slim, "guardrail": b"chatcmpl-guardrail" in b"".join(cap) or b"guardrails were triggered" in b"".join(cap),
+               "request": body, "response": b"".join(cap).decode("utf-8", "replace")})
+
+
+host, port = args.listen.rsplit(":", 1)
+print(f"fm-proxy {args.listen} -> {args.upstream} pcc-> {args.pcc_upstream or args.upstream} log={args.log}", file=sys.stderr, flush=True)
+ThreadingHTTPServer((host, int(port)), H).serve_forever()
