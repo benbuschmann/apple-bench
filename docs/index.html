@@ -66,7 +66,7 @@
 
 <p>I couldn't find independent benchmark numbers for any of these models, so I ran them myself. For Cloud Pro, I wrapped a one-action Shortcut in a local OpenAI-compatible proxy and pointed Inspect AI and Harbor (Terminal-Bench 2.0) at it. For comparison, I ran Qwen3.5-9B and Qwen3.8-27B through the same harnesses with thinking turned off and a 16K reply cap.</p>
 
-<p>Cloud Pro matched or beat Qwen3.8-27B on almost every benchmark we ran, including 7 of 10 on Terminal-Bench 2.0 (vs 6 of 10), 86.9% vs 77.3% on BBH, and a 75.0% vs 72.2% average across AIME 2025 and 2026.</p>
+<p>Cloud Pro matched or beat Qwen3.8-27B on almost every benchmark I ran. It solved 7 of 10 tasks on Terminal-Bench 2.0 (vs 6 of 10), hit 86.9% vs 77.3% on BBH, and averaged 75.0% vs 72.2% across AIME 2025 and 2026.</p>
 
 <h2 id="the-numbers">The numbers</h2>
 
@@ -106,9 +106,9 @@
 
 <ul class="plain">
   <li><strong>Standard Cloud</strong> (<code>fm serve --model pcc</code> and Shortcuts "Cloud") runs on <code>base_zap</code> with a 32K context window and zero hidden thought tokens by default.</li>
-  <li><strong>Cloud Pro</strong> (Shortcuts "Cloud Pro") runs on a separate <code>v11_pro</code> base, updated from <code>v11_1_pro_preview</code> on macOS 27.2.1 to <code>v11_3_pro_20260922</code> on macOS 27.3 beta 2. It has its own tokenizer and emits roughly 30 to 50 hidden thought tokens per reply. That is light internal reasoning, not the multi-thousand-token trace of a full thinking model, which is why comparing it against Qwen with thinking off is the closest match.</li>
+  <li><strong>Cloud Pro</strong> (Shortcuts "Cloud Pro") runs on a separate <code>v11_pro</code> base, updated from <code>v11_1_pro_preview</code> on macOS 27.2.1 to <code>v11_3_pro_20260922</code> on macOS 27.3 beta 2. It has its own tokenizer and emits roughly 30 to 50 hidden thought tokens per reply. Because those traces stay short, comparing it against Qwen with thinking off is the closest match.</li>
   <li><strong>256K context window, ~3.6K output cap:</strong> Standard Cloud tops out at 32K tokens. Cloud Pro found a hidden needle at 250,425 input tokens (a 1.1 MB prompt answered in 6.3 seconds) and rejected prompts above ~262K with server-side <code>PrivateCloudComputeError 32081</code>. On the output side, a hard math problem ran 42 seconds and stopped mid-sentence at 3,619 output tokens, pointing to an output cap near 3.6K.</li>
-  <li><strong>Speed:</strong> Across our logged runs, on-device 20B (M3 Max) averaged 41.9 tok/s (1.9s median reply) and standard PCC averaged 74.9 tok/s (5.4s median). Cloud Pro over Shortcuts had a 2.6s median reply (1.8s p10, 17.1s p90 across 284 responses), fast enough to feel interactive once permissions are granted.</li>
+  <li><strong>Speed:</strong> In the logged runs, on-device 20B (M3 Max) averaged 41.9 tok/s (1.9s median reply) and standard PCC averaged 74.9 tok/s (5.4s median). Cloud Pro over Shortcuts had a 2.6s median reply (1.8s p10, 17.1s p90 across 284 responses), fast enough to feel interactive once permissions are granted.</li>
   <li><strong>Terminal-Bench 2.0:</strong> Running Terminus-2 through a transcript-flattening proxy over Shortcuts, Cloud Pro solved 7 of 10 real Dockerized terminal tasks, including <code>winning-avg-corewars</code>, <code>pytorch-model-cli</code>, <code>bn-fit-modify</code>, and <code>fix-code-vulnerability</code>.</li>
 </ul>
 
@@ -116,13 +116,13 @@
 
 <blockquote>"I am a foundation model developed by Apple in collaboration with Google."</blockquote>
 
-<p>Self-reports can come from a system prompt rather than the weights, so I treat that as a clue, not proof. Standard Cloud on the same Mac answered: <em>"I don't have a specific name. I'm an AI model built by Apple."</em></p>
+<p>Self-reports can come from a system prompt, so take that for what it's worth. Standard Cloud on the same Mac answered: <em>"I don't have a specific name. I'm an AI model built by Apple."</em></p>
 
 <h2 id="on-device">The on-device 20B loses to Qwen 9B</h2>
 
 <p>Apple's on-device 20B (Core Advanced) trails Qwen3.5-9B on almost every benchmark: 35.0% vs 79.3% on GPQA Diamond, 67.7% vs 83.5% on HumanEval, 12.8% vs 21.6% on BigCodeBench-Hard, and 48.3% vs 62.0% on BBH.</p>
 
-<p>The 20B activates only a few billion parameters per token, ships with the OS, and costs nothing to run. It works fine for short structured tasks or local tool calling. For reasoning or coding, it sits in a different league from the cloud models.</p>
+<p>The 20B activates only a few billion parameters per token and ships with the OS at zero API cost. It handles short structured tasks or local tool calling fine. On reasoning or coding, the cloud models leave it behind.</p>
 
 <p>The 3B model on M1/M2 Macs has an extra quirk: it frequently drops output formatting instructions. On Winogrande, 983 of 1,267 replies skipped the requested format (13.4% strict vs 56.0% lenient). If you target M1/M2 Macs, use Apple's guided generation.</p>
 
@@ -166,7 +166,7 @@
 
 <h2 id="batching">Stretching 50 requests a day into full benchmarks</h2>
 
-<p>PCC quotas count requests, not tokens. A one-word prompt costs the same as a 20K-token prompt. So I put a batching proxy (<code>pcc-batcher</code>) in front of the server. It packs 4 to 10 independent benchmark questions into one request behind numbered markers, splits the reply back into individual OpenAI completions for Inspect AI, caches paid answers by request hash, and bisects any batch that hits a guardrail refusal or timeout.</p>
+<p>PCC quotas are counted per request. A one-word prompt uses the same quota as a 20K-token prompt. So I put a batching proxy (<code>pcc-batcher</code>) in front of the server. It packs 4 to 10 independent benchmark questions into one request behind numbered markers, splits the reply back into individual OpenAI completions for Inspect AI, caches paid answers by request hash, and bisects any batch that hits a guardrail refusal or timeout.</p>
 
 <p>For Cloud Pro, I pooled two Macs' daily allowances (an M3 Max on 27.2.1 and an M1 mini on 27.3) behind a round-robin proxy (<code>pro-pool</code>) that fails over when one Mac hits its cap.</p>
 
@@ -180,7 +180,7 @@
   <li><strong>Code and data:</strong> Pinned question sets, proxies, runners, and summary tables are in <a href="https://github.com/benbuschmann/apple-bench">github.com/benbuschmann/apple-bench</a>.</li>
 </ul>
 
-<p>Apple already has a competitive model sitting inside macOS. Cloud Pro matches or beats Qwen3.8-27B on hard coding, reasoning, and real terminal tasks, with a 256K context window. Developers just can't call it from the SDK yet, and 50 Shortcuts calls a day won't power an app.</p>
+<p>Right now the best model Apple ships is stuck behind a Shortcuts action with a 50-request daily cap. Until it shows up in FoundationModels or <code>fm serve</code>, developers can't build on it.</p>
 
 </main>
 </body>
