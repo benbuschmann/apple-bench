@@ -102,7 +102,7 @@
 
 <h2 id="speed">Speed on M3, M4, and M5 Macs</h2>
 
-<p>Across 508 Cloud Pro replies over 200 characters, median end-to-end speed was 58.5 tok/s (92.4 tok/s p90), including Shortcuts startup and network latency. On a 3,619-token math proof, it sustained 86 tok/s. Standard PCC averaged 74.9 tok/s, and Apple's on-device 20B averaged 41.9 tok/s on an M3 Max.</p>
+<p>Across 508 Cloud Pro replies over 200 characters, median end-to-end speed was 58.5 tok/s (92.4 tok/s p90), including Shortcuts startup and network latency. On long math traces it sustained roughly 60 to 86 tok/s. Standard PCC averaged 74.9 tok/s, and Apple's on-device 20B averaged 41.9 tok/s on an M3 Max.</p>
 
 <p>Compare that to running a 4-bit 27B model (~16 GB of weights) locally on Apple Silicon. Decode is memory-bandwidth bound: roughly 6 to 9 tok/s on a base M3, M4, or M5 (assuming it fits in RAM at all), 10 to 16 tok/s on a Pro chip, and 22 to 30 tok/s on a Max. Cloud Pro runs 2 to 3x faster than a local 27B on a Max and 6 to 10x faster on a base Mac, at the same speed on an M1 mini or an M3 Max, using zero local RAM.</p>
 
@@ -113,7 +113,7 @@
 <ul class="plain">
   <li><strong>Standard Cloud</strong> (<code>fm serve --model pcc</code> and Shortcuts "Cloud") runs on <code>base_zap</code> with a 32K context window and zero hidden thought tokens by default.</li>
   <li><strong>Cloud Pro</strong> (Shortcuts "Cloud Pro") runs on a separate <code>v11_pro</code> base, updated from <code>v11_1_pro_preview</code> on macOS 27.2.1 to <code>v11_3_pro_20260922</code> on macOS 27.3 beta 2. It has its own tokenizer and emits roughly 30 to 50 hidden thought tokens per reply. Because those traces stay short, comparing it against Qwen with thinking off is the closest match.</li>
-  <li><strong>256K context window, ~3.6K output cap:</strong> Cloud Pro found a hidden needle at 250,425 input tokens (a 1.1 MB prompt answered in 6.3 seconds) and rejected prompts above ~262K with <code>PrivateCloudComputeError 32081</code>. On long outputs, a hard math problem stopped mid-sentence at 3,619 tokens.</li>
+  <li><strong>256K context window, 19.3K+ output observed:</strong> Cloud Pro found a hidden needle at 250,425 input tokens (a 1.1 MB prompt answered in 6.3 seconds) and rejected prompts above ~262K with <code>PrivateCloudComputeError 32081</code>. In 1,451 logged completions, single responses reached 19,334 generated tokens on 27.2.1 (and 6,998 on 27.3 beta) without hitting a hard output ceiling.</li>
 </ul>
 
 <p>When I asked both 27.2.1 and 27.3 Cloud Pro about Gemini, both gave the exact same sentence:</p>
@@ -145,8 +145,8 @@
   <tbody>
     <tr><td>Standard Cloud (27.2.1)</td><td><code>fm serve</code> + Shortcuts</td><td>~140 reqs</td><td>Rolling 24h</td><td>Shared (<code>fm</code> + Shortcuts)</td><td>32K / ~7K</td></tr>
     <tr><td>Standard Cloud (27.3 b2/b3)</td><td><code>fm serve</code> + Shortcuts</td><td>~45 reqs</td><td>12:01 AM local</td><td>Shared (<code>fm</code> + Shortcuts)</td><td>32K / ~7K</td></tr>
-    <tr><td class="pro">Cloud Pro (27.2.1)</td><td>Shortcuts only</td><td>~50-90 reqs</td><td>Rolling 24h</td><td>Separate from Cloud</td><td>~256K / ~3.6K</td></tr>
-    <tr><td class="pro">Cloud Pro (27.3 b2/b3)</td><td>Shortcuts only</td><td>~50 reqs</td><td>12:01 AM local</td><td>Separate from Cloud</td><td>~256K / ~3.6K</td></tr>
+    <tr><td class="pro">Cloud Pro (27.2.1)</td><td>Shortcuts only</td><td>~50-90 reqs</td><td>Rolling 24h</td><td>Separate from Cloud</td><td>~256K / 19.3K+</td></tr>
+    <tr><td class="pro">Cloud Pro (27.3 b2/b3)</td><td>Shortcuts only</td><td>~50 reqs</td><td>12:01 AM local</td><td>Separate from Cloud</td><td>~256K / 7K+</td></tr>
   </tbody>
 </table>
 </div>
