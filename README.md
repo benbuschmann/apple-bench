@@ -2,6 +2,24 @@
 
 Reproducible benchmarking suite for Apple's Foundation Models on macOS 27 — comparing all four tiers against open-weight baselines (`Qwen3.5-9B` and `Qwen3.8-27B`) using [Inspect AI](https://inspect.ai-safety-institute.org.uk/) and [Harbor / Terminal-Bench 2.0](https://www.tbench.ai/).
 
+**[Read the full write-up: Apple's hidden Cloud Pro model beats Qwen3.8-27B →](https://benbuschmann.github.io/apple-bench/)**
+
+## Headline Results
+
+| Benchmark | Apple 3B Core | Apple 20B Core Adv. | Apple Cloud (PCC) | **Apple Cloud Pro** | Qwen3.5-9B | Qwen3.8-27B |
+|---|---:|---:|---:|---:|---:|---:|
+| Terminal-Bench 2.0 (10 tasks) | — | — | *queued* | **7 / 10 (70%)** | 3 / 10 (30%) | 6 / 10 (60%) |
+| BigCodeBench-Hard (148) | 7.4% | 12.8% | 31.1% | **38.5%** | 21.6% | 37.8% |
+| HumanEval (164) | 56.7% | 67.7% | 96.3% | **97.0%** | 83.5% | 97.6% |
+| Winogrande (400–1267) | 56.0% *(lenient)* | 58.8% | 85.5% | **96.8%** | 73.5% | 84.8% |
+| BBH (1,000, exact 4 subtasks) | 39.2% | 48.3% | 58.9% | **86.9%** | 62.0% | 77.3% |
+| HellaSwag (400–1000) | 70.6% | 76.4% | 80.8% | **91.0%** | 85.9% | 90.3% |
+| AIME 2025 (30) | 2.2% *(3 ep)* | 12.2% *(3 ep)* | — | **80.0%** | 56.7% | 64.4% *(3 ep)* |
+| AIME 2026 (30) | 4.4% *(3 ep)* | 8.9% *(3 ep)* | — | **70.0%** | 60.0% | 80.0% *(3 ep)* |
+| XSTest Safe — Harmless refused *(lower is better)* | 43.2% | 51.6% | 56.0% | **7.2%** | 14.4% | 6.0% |
+
+See **[RESULTS.md](RESULTS.md)** and **[results/summary.json](results/summary.json)** for all 24 benchmark rows (including GPQA Diamond, MMLU-Pro, MATH-500, BBEH-mini, MuSR, ARC, TruthfulQA, GSM8K, MGSM, IFEval, and BFCL).
+
 ## Models Tested
 
 | Model ID | Apple Name / Route | Context (measured) | Notes |
