@@ -154,6 +154,8 @@
 
 <p>In <code>privatecloudcomputed</code> logs, 27.2.1 enforces a rolling 24-hour cap (<code>count=140, duration=86400</code>). On 27.3 beta 2 and beta 3, server-side metering cuts standard Cloud to ~45 requests/day and Cloud Pro to ~50 requests/day with a 12:01 AM local reset. You still cannot pay per token or call Cloud Pro from code.</p>
 
+<p>A separate tier breakdown by <a href="https://x.com/itspdfu/status/2126710709337948615">@itspdfu</a> explains why my account landed at 45 and 50: Apple One Premier (2 TB) and a separate 2 TB iCloud+ plan stack on top of the per-device base (5 + 20 + 20 for Standard Cloud, 0 + 25 + 25 for Cloud Pro). On free 5 GB or 50 GB iCloud plans, 27.3 drops Standard Cloud and App Store AFM Cloud to 5 requests/day and Cloud Pro to 0, while TestFlight and Xcode builds stay at 470/day.</p>
+
 <h2 id="methodology">How I ran it</h2>
 
 <ul class="plain">
