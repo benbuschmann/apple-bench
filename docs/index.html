@@ -41,6 +41,10 @@
   .fn { font:13px/1.5 -apple-system, "Helvetica Neue", sans-serif; color:var(--muted); }
   ul.plain { padding-left:22px; }
   ul.plain li { margin-bottom:7px; }
+  footer.foot { font:14px/1.4 -apple-system, "Helvetica Neue", sans-serif; color:var(--muted); margin-top:44px; padding-top:16px; border-top:1px solid var(--line); display:flex; flex-wrap:wrap; gap:14px; align-items:center; }
+  footer.foot a { color:var(--accent); text-decoration:none; }
+  footer.foot a:hover { text-decoration:underline; }
+  footer.foot .sep { color:var(--line); }
 </style>
 </head>
 <body>
@@ -165,6 +169,12 @@
 </ul>
 
 <p>Right now the best model Apple ships is stuck behind a Shortcuts action with a 50-request daily cap. Until it shows up in FoundationModels or <code>fm serve</code>, developers can't build on it.</p>
+
+<footer class="foot">
+  <span>Follow on X: <a href="https://x.com/benbuschmann">@benbuschmann</a></span>
+  <span class="sep">|</span>
+  <a href="https://github.com/benbuschmann/apple-bench">GitHub Repo</a>
+</footer>
 
 </main>
 </body>
